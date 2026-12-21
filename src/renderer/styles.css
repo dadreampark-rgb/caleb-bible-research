@@ -225,3 +225,62 @@ mark,.hl{background:var(--hl);color:inherit;border-radius:3px;padding:0 1px;}
 ::-webkit-scrollbar{width:10px;height:10px;}
 ::-webkit-scrollbar-thumb{background:var(--rule);border-radius:999px;border:2px solid transparent;background-clip:content-box;}
 ::-webkit-scrollbar-thumb:hover{background:var(--ink-3);background-clip:content-box;}
+
+/* ============================================================
+   프리미엄 고급화 레이어 (필사본·잉크) — 기능/구조 불변, 외관만 상향
+   ============================================================ */
+
+/* 중앙 캔버스: 양피지 + 금박 광채 */
+.work{
+  background:
+    radial-gradient(135% 75% at 88% -8%, color-mix(in srgb, var(--gold) 11%, transparent) 0%, transparent 46%),
+    var(--surface);
+}
+
+/* 상단바: 금박 헤어라인 + 미세 그라데이션 */
+.topbar{
+  box-shadow:0 1px 0 color-mix(in srgb, var(--gold) 24%, transparent);
+  background:linear-gradient(var(--surface), color-mix(in srgb, var(--gold) 4%, var(--surface)));
+}
+.brand .name{font-size:1.22rem;letter-spacing:.01em;}
+.brand .vine{width:24px;height:24px;}
+.brand .ver{color:var(--gold);border-color:color-mix(in srgb, var(--gold) 35%, var(--rule));}
+
+/* 탭/세그먼트/칩 */
+.tab.active{border-bottom-color:var(--gold);}
+.seg.active{box-shadow:0 1px 3px rgba(0,0,0,.1);}
+
+/* 빈 화면(플레이스홀더): editorial 무드 */
+.placeholder{max-width:54ch;}
+.placeholder h3{font-size:clamp(1.4rem,2.6vw,1.95rem);margin-bottom:14px;position:relative;padding-top:16px;}
+.placeholder h3::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);width:44px;height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent);}
+.placeholder p{font-size:.95rem;line-height:1.85;}
+
+/* 결과 머리글·서재/노트 제목에 명조 */
+.results-head{font-family:var(--serif);color:var(--ink);font-size:.95rem;letter-spacing:.01em;}
+.book .bt,.note .nt{font-family:var(--serif);font-weight:700;}
+
+/* 카드·입력·버튼 */
+.hit{border-radius:12px;background:var(--raise);}
+.hit.sel{box-shadow:0 0 0 1px var(--gold) inset, var(--shadow);}
+.searchbox input{border-radius:10px;}
+.searchbox input:focus{outline-color:var(--gold);}
+.btn.primary{background:var(--ink);border-color:var(--ink);}
+.btn.primary:hover{background:color-mix(in srgb, var(--gold) 22%, var(--ink));border-color:var(--gold);}
+
+/* 출처 패널 머리글 간격 */
+.detail-head{letter-spacing:.18em;}
+
+/* 모달: 금박 테두리 + 머리 그라데이션 */
+.modal-card{box-shadow:0 12px 44px rgba(0,0,0,.32), 0 0 0 1px color-mix(in srgb, var(--gold) 22%, transparent);}
+.modal-head{background:linear-gradient(color-mix(in srgb, var(--gold) 6%, var(--surface)), var(--surface));}
+.modal-head h2{letter-spacing:-.01em;}
+
+/* 마인드맵 루트: 금박 캡 느낌 */
+.mm-node.mm-rt{box-shadow:0 2px 10px rgba(0,0,0,.25), 0 0 0 1px color-mix(in srgb, var(--gold) 30%, transparent);}
+
+/* 다크 테마에서 금박 광채 약간 강화 */
+@media (prefers-color-scheme:dark){
+  .work{background:radial-gradient(135% 75% at 88% -8%, color-mix(in srgb, var(--gold) 14%, transparent) 0%, transparent 48%), var(--surface);}
+}
+:root[data-theme="dark"] .work{background:radial-gradient(135% 75% at 88% -8%, color-mix(in srgb, var(--gold) 14%, transparent) 0%, transparent 48%), var(--surface);}
