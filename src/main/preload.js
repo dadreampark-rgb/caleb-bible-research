@@ -1,0 +1,39 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+// 렌더러에 안전한 API만 노출 (contextIsolation)
+contextBridge.exposeInMainWorld('api', {
+  appInfo: function () { return ipcRenderer.invoke('app:info'); },
+
+  getSettings: function () { return ipcRenderer.invoke('settings:get'); },
+  setSettings: function (patch) { return ipcRenderer.invoke('settings:set', patch); },
+
+  listBooks: function () { return ipcRenderer.invoke('library:list'); },
+  addFolder: function () { return ipcRenderer.invoke('library:addFolder'); },
+  addFiles: function () { return ipcRenderer.invoke('library:addFiles'); },
+  removeBook: function (id) { return ipcRenderer.invoke('library:remove', id); },
+  onIndexProgress: function (cb) {
+    const h = function (_e, p) { cb(p); };
+    ipcRenderer.on('library:progress', h);
+    return function () { ipcRenderer.removeListener('library:progress', h); };
+  },
+
+  search: function (text) { return ipcRenderer.invoke('search:query', text); },
+  openPdf: function (bookId, page) { return ipcRenderer.invoke('pdf:open', { bookId: bookId, page: page }); },
+
+  research: function (query) { return ipcRenderer.invoke('ai:research', query); },
+  cancelResearch: function () { return ipcRenderer.invoke('ai:cancel'); },
+  onAiData: function (cb) { const h = function (_e, t) { cb(t); }; ipcRenderer.on('ai:data', h); return function () { ipcRenderer.removeListener('ai:data', h); }; },
+  onAiDone: function (cb) { const h = function (_e, c) { cb(c); }; ipcRenderer.on('ai:done', h); return function () { ipcRenderer.removeListener('ai:done', h); }; },
+  onAiError: function (cb) { const h = function (_e, m) { cb(m); }; ipcRenderer.on('ai:error', h); return function () { ipcRenderer.removeListener('ai:error', h); }; },
+
+  listNotes: function () { return ipcRenderer.invoke('notes:list'); },
+  saveNote: function (title, content) { return ipcRenderer.invoke('notes:save', { title: title, content: content }); },
+  readNote: function (file) { return ipcRenderer.invoke('notes:read', file); },
+
+  checkUpdate: function () { return ipcRenderer.invoke('update:check'); },
+  installUpdate: function () { return ipcRenderer.invoke('update:install'); },
+  onUpdateStatus: function (cb) { const h = function (_e, s) { cb(s); }; ipcRenderer.on('update:status', h); return function () { ipcRenderer.removeListener('update:status', h); }; },
+
+  openUserData: function () { return ipcRenderer.invoke('open:userData'); }
+});

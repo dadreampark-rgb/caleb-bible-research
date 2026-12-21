@@ -1,0 +1,32 @@
+name: Build & Release
+
+# v로 시작하는 태그를 push하면 Windows 설치파일을 빌드해 GitHub Releases에 게시한다.
+# (electron-updater가 이 릴리스를 읽어 자동 업데이트)
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Build & publish installer
+        run: npm run publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

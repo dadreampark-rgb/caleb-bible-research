@@ -1,0 +1,360 @@
+'use strict';
+/* 갈렙바이블연구 — 렌더러 UI 로직 */
+
+const $ = function (id) { return document.getElementById(id); };
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function highlight(text, terms) {
+  const esc = escapeHtml(text);
+  if (!terms || !terms.length) return esc;
+  const low = esc.toLowerCase();
+  const mask = new Array(esc.length).fill(false);
+  terms.forEach(function (t) {
+    const term = escapeHtml(t).toLowerCase();
+    if (!term) return;
+    let i = low.indexOf(term);
+    while (i !== -1) { for (let k = i; k < i + term.length; k++) mask[k] = true; i = low.indexOf(term, i + term.length); }
+  });
+  let out = ''; let open = false;
+  for (let i = 0; i < esc.length; i++) {
+    if (mask[i] && !open) { out += '<mark>'; open = true; }
+    else if (!mask[i] && open) { out += '</mark>'; open = false; }
+    out += esc[i];
+  }
+  if (open) out += '</mark>';
+  return out;
+}
+
+const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null };
+
+/* ---------- 테마 ---------- */
+function applyTheme(theme) {
+  const root = document.documentElement;
+  if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+  else root.removeAttribute('data-theme');
+}
+
+/* ---------- 서재 ---------- */
+async function refreshBooks() {
+  state.books = await window.api.listBooks();
+  renderBooks();
+}
+function renderBooks() {
+  const list = $('bookList');
+  list.innerHTML = '';
+  $('bookEmpty').hidden = state.books.length > 0;
+  state.books.forEach(function (b) {
+    const row = el('div', 'book');
+    const info = el('div', 'bi');
+    info.appendChild(el('div', 'bt', b.title));
+    info.appendChild(el('div', 'bm', b.numPages + '쪽'));
+    const x = el('button', 'bx', '×');
+    x.title = '서재에서 제거';
+    x.addEventListener('click', async function () {
+      if (confirm('"' + b.title + '" 을(를) 서재에서 제거할까요? (원본 PDF 파일은 삭제되지 않습니다)')) {
+        state.books = await window.api.removeBook(b.id);
+        renderBooks();
+      }
+    });
+    row.appendChild(info);
+    row.appendChild(x);
+    list.appendChild(row);
+  });
+}
+
+function showProgress(on) { $('indexProgress').hidden = !on; }
+function setProgress(p) {
+  const bar = $('indexBar'); const txt = $('indexText');
+  if (p.phase === 'index' && p.total) {
+    const pct = Math.round((p.current / p.total) * 100);
+    bar.style.width = pct + '%';
+    txt.textContent = '색인 중 (' + (p.bookDone + 1) + '/' + p.booksTotal + '): ' + fileName(p.file) + ' — ' + p.current + '/' + p.total + '쪽';
+  } else if (p.phase === 'done') {
+    txt.textContent = '완료: ' + fileName(p.file);
+  } else if (p.phase === 'skip') {
+    txt.textContent = '이미 등록됨: ' + fileName(p.file);
+  } else if (p.phase === 'error') {
+    txt.textContent = '오류: ' + fileName(p.file) + ' — ' + (p.message || '');
+  }
+}
+function fileName(p) { return String(p || '').split(/[\\/]/).pop(); }
+
+async function doAdd(which) {
+  showProgress(true);
+  $('indexBar').style.width = '0%';
+  $('indexText').textContent = '파일을 읽는 중…';
+  let res;
+  try {
+    res = which === 'folder' ? await window.api.addFolder() : await window.api.addFiles();
+  } catch (e) {
+    $('indexText').textContent = '오류: ' + (e && e.message || e);
+    return;
+  }
+  if (res && res.canceled) { showProgress(false); return; }
+  await refreshBooks();
+  setTimeout(function () { showProgress(false); }, 1200);
+  if (res && res.empty) alert('선택한 폴더에서 PDF를 찾지 못했습니다.');
+  else if (res) $('indexText').textContent = '추가 ' + res.added + '권 · 서재 총 ' + res.total + '권';
+}
+
+/* ---------- 검색(서재) ---------- */
+async function runLibrarySearch(q) {
+  $('searchPlaceholder').hidden = true;
+  const head = $('resultsHead'); const list = $('resultsList');
+  head.textContent = '검색 중…'; list.innerHTML = '';
+  const r = await window.api.search(q);
+  if (!r.ok) { head.textContent = '검색 오류: ' + r.message; return; }
+  state.results = r.results;
+  head.textContent = '"' + q + '" — ' + r.results.length + '개 결과' + (state.books.length ? '' : ' (등록된 책 없음)');
+  renderHits();
+}
+function renderHits() {
+  const list = $('resultsList');
+  list.innerHTML = '';
+  if (!state.results.length) {
+    const ph = el('div', 'empty-hint', '일치하는 내용을 찾지 못했습니다. 다른 키워드를 시도해 보세요.');
+    list.appendChild(ph);
+    return;
+  }
+  state.results.forEach(function (hit, idx) {
+    const card = el('div', 'hit');
+    card.dataset.idx = String(idx);
+    const top = el('div', 'ht');
+    top.appendChild(el('div', 'hbook', hit.title));
+    top.appendChild(el('div', 'hpage', hit.page + '쪽'));
+    card.appendChild(top);
+    const snip = el('div', 'hsnip');
+    snip.innerHTML = highlight(hit.snippet, hit.terms);
+    card.appendChild(snip);
+    card.addEventListener('click', function () { selectHit(idx); });
+    card.addEventListener('dblclick', function () { openHit(hit); });
+    list.appendChild(card);
+  });
+}
+function selectHit(idx) {
+  state.selected = idx;
+  const cards = document.querySelectorAll('.hit');
+  cards.forEach(function (c) { c.classList.toggle('sel', c.dataset.idx === String(idx)); });
+  renderDetail(state.results[idx]);
+}
+function renderDetail(hit) {
+  const body = $('detailBody');
+  body.innerHTML = '';
+  if (!hit) { body.appendChild(el('div', 'empty-hint', '결과를 선택하면 여기에 원문 맥락과 출처가 표시됩니다.')); return; }
+  const card = el('div', 'dcard');
+  card.appendChild(el('div', 'dbook', hit.title));
+  card.appendChild(el('div', 'dpage', hit.page + '쪽 · 내 서재'));
+  const ctx = el('div', 'dctx');
+  ctx.innerHTML = highlight(hit.snippet, hit.terms);
+  card.appendChild(ctx);
+  const btns = el('div', 'dbtns');
+  const openBtn = el('button', 'btn primary', '원문 열기 (' + hit.page + '쪽)');
+  openBtn.addEventListener('click', function () { openHit(hit); });
+  const noteBtn = el('button', 'btn ghost', '노트에 담기');
+  noteBtn.addEventListener('click', function () { saveHitToNote(hit); });
+  btns.appendChild(openBtn); btns.appendChild(noteBtn);
+  card.appendChild(btns);
+  body.appendChild(card);
+}
+async function openHit(hit) {
+  const r = await window.api.openPdf(hit.bookId, hit.page);
+  if (!r.ok) alert(r.message || '열 수 없습니다.');
+}
+async function saveHitToNote(hit) {
+  const title = hit.title + ' ' + hit.page + '쪽';
+  const content = '> 출처: ' + hit.title + ' (' + hit.page + '쪽) · 내 서재\n\n' + hit.snippet + '\n';
+  await window.api.saveNote(title, content);
+  flash('노트에 저장했습니다.');
+  if (currentTab === 'notes') refreshNotes();
+}
+
+/* ---------- AI 웹 조사 ---------- */
+async function runWebResearch(q) {
+  $('aiPlaceholder').hidden = true;
+  state.aiText = '';
+  $('aiOutput').textContent = '';
+  state.aiRunning = true;
+  $('aiStatus').textContent = 'AI CLI 조사 중…';
+  $('btnAiCancel').hidden = false;
+  $('btnAiSaveNote').hidden = true;
+  state.lastQuery = q;
+  await window.api.research(q);
+}
+function onAiData(t) {
+  state.aiText += t;
+  const out = $('aiOutput');
+  out.textContent = state.aiText;
+  out.scrollTop = out.scrollHeight;
+}
+function onAiDone() {
+  state.aiRunning = false;
+  $('aiStatus').textContent = '조사 완료.';
+  $('btnAiCancel').hidden = true;
+  $('btnAiSaveNote').hidden = !state.aiText.trim();
+}
+function onAiError(m) {
+  state.aiRunning = false;
+  $('aiStatus').textContent = '오류';
+  $('btnAiCancel').hidden = true;
+  const out = $('aiOutput');
+  out.textContent = (state.aiText ? state.aiText + '\n\n' : '') + '⚠ ' + m;
+  $('aiPlaceholder').hidden = true;
+}
+
+/* ---------- 노트 ---------- */
+let currentTab = 'library';
+async function refreshNotes() {
+  const notes = await window.api.listNotes();
+  const list = $('noteList');
+  list.innerHTML = '';
+  $('noteEmpty').hidden = notes.length > 0;
+  notes.forEach(function (n) {
+    const row = el('div', 'note');
+    row.appendChild(el('div', 'nt', n.title));
+    row.appendChild(el('div', 'nm', new Date(n.mtime).toLocaleString('ko-KR')));
+    row.addEventListener('click', async function () {
+      const content = await window.api.readNote(n.file);
+      const body = $('detailBody');
+      body.innerHTML = '';
+      const card = el('div', 'dcard');
+      card.appendChild(el('div', 'dbook', n.title));
+      const ctx = el('div', 'dctx');
+      ctx.textContent = content;
+      card.appendChild(ctx);
+      body.appendChild(card);
+    });
+    list.appendChild(row);
+  });
+}
+
+/* ---------- 탭/스코프 ---------- */
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.dataset.tab === tab); });
+  $('pane-library').hidden = tab !== 'library';
+  $('pane-notes').hidden = tab !== 'notes';
+  if (tab === 'notes') refreshNotes();
+}
+function switchScope(scope) {
+  state.scope = scope;
+  document.querySelectorAll('.seg').forEach(function (s) { s.classList.toggle('active', s.dataset.scope === scope); });
+  $('resultsView').hidden = scope !== 'library';
+  $('aiView').hidden = scope !== 'web';
+  $('searchInput').placeholder = scope === 'web'
+    ? '조사할 주제·질문을 입력하세요 (예: 요한복음 15장 포도나무 비유 최신 연구)'
+    : '본문·주제·키워드를 입력하세요 (예: 포도나무 비유, 칭의와 성화)';
+}
+
+/* ---------- 설정 ---------- */
+function openSettings() {
+  const s = state.settings || {};
+  $('setCliCmd').value = s.aiCliCommand || 'claude';
+  $('setCliArgs').value = (s.aiCliArgs || ['-p', '{prompt}']).join(', ');
+  $('setTheme').value = s.theme || 'auto';
+  $('settingsModal').hidden = false;
+}
+async function saveSettings() {
+  const args = $('setCliArgs').value.split(',').map(function (a) { return a.trim(); }).filter(Boolean);
+  const patch = {
+    aiCliCommand: $('setCliCmd').value.trim() || 'claude',
+    aiCliArgs: args.length ? args : ['-p', '{prompt}'],
+    theme: $('setTheme').value
+  };
+  state.settings = await window.api.setSettings(patch);
+  applyTheme(state.settings.theme);
+  $('settingsModal').hidden = true;
+  flash('설정을 저장했습니다.');
+}
+
+/* ---------- 업데이트 ---------- */
+function onUpdateStatus(s) {
+  const pill = $('updatePill');
+  pill.classList.remove('clickable');
+  pill.onclick = null;
+  const map = {
+    checking: '업데이트 확인 중…',
+    available: '새 버전 ' + (s.info && s.info.version || '') + ' 다운로드 중…',
+    downloading: '다운로드 중 ' + (s.info && s.info.percent != null ? s.info.percent + '%' : ''),
+    none: '',
+    error: '업데이트 오류'
+  };
+  if (s.status === 'downloaded') {
+    pill.hidden = false;
+    pill.textContent = '새 버전 ' + (s.info && s.info.version || '') + ' 설치 준비됨 — 지금 재시작';
+    pill.classList.add('clickable');
+    pill.onclick = function () { window.api.installUpdate(); };
+    return;
+  }
+  const text = map[s.status];
+  if (text) { pill.hidden = false; pill.textContent = text; }
+  else { pill.hidden = true; }
+}
+
+/* ---------- 알림 ---------- */
+let flashTimer = null;
+function flash(msg) {
+  const pill = $('updatePill');
+  pill.hidden = false; pill.textContent = msg; pill.classList.remove('clickable'); pill.onclick = null;
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(function () { pill.hidden = true; }, 2600);
+}
+
+/* ---------- 초기화 ---------- */
+async function init() {
+  // 정보/설정
+  try {
+    const info = await window.api.appInfo();
+    $('verTag').textContent = 'v' + info.version;
+    $('aboutBox').innerHTML = '버전 v' + escapeHtml(info.version) + ' · ' + escapeHtml(info.platform) +
+      (info.isPackaged ? '' : ' · dev') + '<br/>데이터 폴더: ' + escapeHtml(info.userData);
+  } catch (e) { /* 무시 */ }
+  state.settings = await window.api.getSettings();
+  applyTheme(state.settings.theme);
+  await refreshBooks();
+
+  // 이벤트
+  $('btnAddFolder').addEventListener('click', function () { doAdd('folder'); });
+  $('btnAddFiles').addEventListener('click', function () { doAdd('files'); });
+  $('btnRefreshNotes').addEventListener('click', refreshNotes);
+  document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { switchTab(t.dataset.tab); }); });
+  document.querySelectorAll('.seg').forEach(function (s) { s.addEventListener('click', function () { switchScope(s.dataset.scope); }); });
+
+  $('searchForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    const q = $('searchInput').value.trim();
+    if (!q) return;
+    if (state.scope === 'library') runLibrarySearch(q);
+    else runWebResearch(q);
+  });
+
+  $('btnAiCancel').addEventListener('click', function () { window.api.cancelResearch(); onAiDone(); });
+  $('btnAiSaveNote').addEventListener('click', async function () {
+    const title = '웹 조사: ' + (state.lastQuery || '').slice(0, 40);
+    const content = '> 질문: ' + (state.lastQuery || '') + '\n> 도구: AI CLI (엔진 B)\n\n' + state.aiText;
+    await window.api.saveNote(title, content);
+    flash('노트에 저장했습니다.');
+    if (currentTab === 'notes') refreshNotes();
+  });
+
+  $('btnSettings').addEventListener('click', openSettings);
+  $('btnCloseSettings').addEventListener('click', function () { $('settingsModal').hidden = true; });
+  $('btnSaveSettings').addEventListener('click', saveSettings);
+  $('btnOpenData').addEventListener('click', function () { window.api.openUserData(); });
+  $('btnCheckUpdate').addEventListener('click', async function () {
+    const r = await window.api.checkUpdate();
+    if (!r.ok) flash(r.message || '업데이트를 확인할 수 없습니다.');
+  });
+
+  // 구독
+  window.api.onIndexProgress(setProgress);
+  window.api.onAiData(onAiData);
+  window.api.onAiDone(onAiDone);
+  window.api.onAiError(onAiError);
+  window.api.onUpdateStatus(onUpdateStatus);
+}
+
+document.addEventListener('DOMContentLoaded', init);

@@ -1,0 +1,86 @@
+'use strict';
+// 순수 검색 로직 (Electron 비의존 — 단위 테스트 가능).
+// MVP: 키워드/구문 기반 점수화. 이후 버전에서 의미(벡터)·구절 색인과 결합 예정.
+
+function tokenize(q) {
+  return String(q || '')
+    .toLowerCase()
+    .split(/\s+/)
+    .map(function (t) { return t.trim(); })
+    .filter(Boolean);
+}
+
+function countOccurrences(hay, needle) {
+  if (!needle) return 0;
+  let count = 0;
+  let idx = hay.indexOf(needle);
+  while (idx !== -1) {
+    count++;
+    idx = hay.indexOf(needle, idx + needle.length);
+  }
+  return count;
+}
+
+function makeSnippet(text, terms, radius) {
+  radius = radius || 90;
+  const lower = text.toLowerCase();
+  let best = -1;
+  for (let i = 0; i < terms.length; i++) {
+    const at = lower.indexOf(terms[i]);
+    if (at !== -1 && (best === -1 || at < best)) best = at;
+  }
+  if (best === -1) best = 0;
+  let start = Math.max(0, best - radius);
+  let end = Math.min(text.length, best + radius);
+  let snip = text.slice(start, end).trim();
+  if (start > 0) snip = '… ' + snip;
+  if (end < text.length) snip = snip + ' …';
+  return snip;
+}
+
+// chunks: [{ bookId, title, page, text }]
+// 반환: [{ bookId, title, page, score, snippet, terms }]
+function searchChunks(chunks, query, limit) {
+  limit = limit || 60;
+  const terms = tokenize(query);
+  if (!terms.length) return [];
+  const phrase = terms.join(' ');
+  const results = [];
+
+  for (let c = 0; c < chunks.length; c++) {
+    const chunk = chunks[c];
+    const lower = (chunk.text || '').toLowerCase();
+    if (!lower) continue;
+
+    let score = 0;
+    let coverage = 0;
+    for (let t = 0; t < terms.length; t++) {
+      const term = terms[t];
+      const n = countOccurrences(lower, term);
+      if (n > 0) {
+        coverage++;
+        score += n * Math.min(term.length, 6);
+      }
+    }
+    if (coverage === 0) continue;
+
+    // 더 많은 검색어를 포함할수록 가산
+    score += coverage * 10;
+    // 구문 전체가 등장하면 큰 가산
+    if (terms.length > 1 && lower.indexOf(phrase) !== -1) score += 50;
+
+    results.push({
+      bookId: chunk.bookId,
+      title: chunk.title,
+      page: chunk.page,
+      score: score,
+      snippet: makeSnippet(chunk.text, terms),
+      terms: terms
+    });
+  }
+
+  results.sort(function (a, b) { return b.score - a.score; });
+  return results.slice(0, limit);
+}
+
+module.exports = { tokenize, countOccurrences, makeSnippet, searchChunks };

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+out/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# 개인 자료 보호 — 서재 PDF/연구 자료는 절대 저장소에 올리지 않는다.
+*.pdf
+*.epub
+data/

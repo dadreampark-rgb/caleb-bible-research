@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <title>갈렙바이블연구</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+
+    <!-- 상단 바 -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="vine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+          <path d="M12 21V8"/><path d="M12 8c-3 0-5-1.6-5-4 2.6 0 5 1.2 5 4z"/><path d="M12 12c3 0 5-1.6 5-4-2.6 0-5 1.2-5 4z"/><circle cx="12" cy="4" r="1.5"/>
+        </svg>
+        <span class="name">갈렙바이블연구</span>
+        <span class="ver" id="verTag">v–</span>
+      </div>
+      <div class="top-actions">
+        <span class="update" id="updatePill" hidden></span>
+        <button class="icon-btn" id="btnSettings" title="설정">설정</button>
+      </div>
+    </header>
+
+    <div class="layout">
+
+      <!-- 좌: 서재 / 노트 -->
+      <aside class="sidebar">
+        <div class="tabs">
+          <button class="tab active" data-tab="library">서재</button>
+          <button class="tab" data-tab="notes">노트</button>
+        </div>
+
+        <section class="pane" id="pane-library">
+          <div class="pane-actions">
+            <button class="btn" id="btnAddFolder">폴더 추가</button>
+            <button class="btn ghost" id="btnAddFiles">PDF 추가</button>
+          </div>
+          <div class="progress-wrap" id="indexProgress" hidden>
+            <div class="progress-bar"><span id="indexBar"></span></div>
+            <div class="progress-text" id="indexText">준비 중…</div>
+          </div>
+          <div class="booklist" id="bookList"></div>
+          <div class="empty-hint" id="bookEmpty">
+            등록된 책이 없습니다.<br/><strong>폴더 추가</strong>로 PDF가 담긴 폴더를 등록하세요.
+          </div>
+        </section>
+
+        <section class="pane" id="pane-notes" hidden>
+          <div class="pane-actions">
+            <button class="btn ghost" id="btnRefreshNotes">새로고침</button>
+          </div>
+          <div class="notelist" id="noteList"></div>
+          <div class="empty-hint" id="noteEmpty">저장된 노트가 없습니다.</div>
+        </section>
+      </aside>
+
+      <!-- 중앙: 검색 / 연구 -->
+      <main class="work">
+        <div class="searchrow">
+          <div class="scope" role="tablist">
+            <button class="seg active" data-scope="library">내 서재</button>
+            <button class="seg" data-scope="web">웹 조사 (AI)</button>
+          </div>
+          <form class="searchbox" id="searchForm">
+            <input id="searchInput" type="text" placeholder="본문·주제·키워드를 입력하세요 (예: 포도나무 비유, 칭의와 성화)" autocomplete="off" />
+            <button class="btn primary" id="btnSearch" type="submit">검색</button>
+          </form>
+        </div>
+
+        <!-- 서재 결과 -->
+        <section class="results" id="resultsView">
+          <div class="results-head" id="resultsHead"></div>
+          <div class="results-list" id="resultsList"></div>
+          <div class="placeholder" id="searchPlaceholder">
+            <h3>내 서재에서 찾기</h3>
+            <p>등록한 PDF 전체에서 키워드·구문을 검색합니다. 결과를 누르면 오른쪽에 원문 맥락이 뜨고, 해당 쪽을 바로 열 수 있습니다.</p>
+          </div>
+        </section>
+
+        <!-- 웹(AI) 조사 -->
+        <section class="airesearch" id="aiView" hidden>
+          <div class="ai-toolbar">
+            <span class="ai-status" id="aiStatus">AI CLI 연동 — 질문을 입력하고 검색을 누르세요.</span>
+            <div class="ai-btns">
+              <button class="btn ghost" id="btnAiCancel" hidden>중지</button>
+              <button class="btn" id="btnAiSaveNote" hidden>노트로 저장</button>
+            </div>
+          </div>
+          <pre class="ai-output" id="aiOutput"></pre>
+          <div class="placeholder" id="aiPlaceholder">
+            <h3>웹 조사 (엔진 B)</h3>
+            <p>이미 쓰시는 AI CLI(기본값 <code>claude</code>)를 통해 국내외 서적·학술지·참고문헌을 조사해 출처와 함께 한국어로 정리합니다. 명령은 <strong>설정</strong>에서 바꿀 수 있습니다.</p>
+          </div>
+        </section>
+      </main>
+
+      <!-- 우: 출처/상세 -->
+      <aside class="detail">
+        <div class="detail-head">출처 · 상세</div>
+        <div class="detail-body" id="detailBody">
+          <div class="empty-hint">결과를 선택하면 여기에 원문 맥락과 출처가 표시됩니다.</div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <!-- 설정 모달 -->
+  <div class="modal" id="settingsModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>설정</h2>
+        <button class="icon-btn" id="btnCloseSettings">닫기</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>AI CLI 명령 (엔진 B)</span>
+          <input id="setCliCmd" type="text" placeholder="claude" />
+          <small>이미 설치된 AI CLI 실행 명령. 예: <code>claude</code></small>
+        </label>
+        <label class="field">
+          <span>AI CLI 인자 (쉼표로 구분, <code>{prompt}</code> 자리표시자)</span>
+          <input id="setCliArgs" type="text" placeholder="-p, {prompt}" />
+          <small>예: <code>-p, {prompt}</code> → <code>claude -p "질문"</code></small>
+        </label>
+        <label class="field">
+          <span>테마</span>
+          <select id="setTheme">
+            <option value="auto">시스템 따름</option>
+            <option value="light">밝게</option>
+            <option value="dark">어둡게</option>
+          </select>
+        </label>
+        <div class="field-row">
+          <button class="btn ghost" id="btnOpenData">데이터 폴더 열기</button>
+          <button class="btn ghost" id="btnCheckUpdate">업데이트 확인</button>
+        </div>
+        <div class="about" id="aboutBox"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn primary" id="btnSaveSettings">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

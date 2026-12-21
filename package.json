@@ -1,0 +1,53 @@
+{
+  "name": "caleb-bible-research",
+  "version": "0.1.0",
+  "description": "갈렙바이블연구 — 내 서재(PDF)와 AI CLI 웹 조사를 한 창에서 엮는 개인용 성경 연구 도구",
+  "author": "박태복 (브릿지랩 AI융합연구소)",
+  "license": "MIT",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "publish": "electron-builder --publish always"
+  },
+  "dependencies": {
+    "electron-log": "^5.2.0",
+    "electron-updater": "^6.3.9",
+    "pdfjs-dist": "3.11.174"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "io.bridgelab.calebbible",
+    "productName": "갈렙바이블연구",
+    "artifactName": "CalebBibleResearch-Setup-${version}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "dadreampark-rgb",
+        "repo": "caleb-bible-research"
+      }
+    ]
+  }
+}

@@ -1,0 +1,202 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+const log = require('electron-log');
+const { autoUpdater } = require('electron-updater');
+
+const store = require('./store');
+const library = require('./library');
+const ai = require('./ai');
+
+log.transports.file.level = 'info';
+autoUpdater.logger = log;
+autoUpdater.autoDownload = true;
+
+let mainWindow = null;
+let aiCancel = null;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 960,
+    minHeight: 640,
+    backgroundColor: '#f4f0e6',
+    title: '갈렙바이블연구',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  });
+  mainWindow.removeMenu();
+  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  // 외부 링크는 기본 브라우저로
+  mainWindow.webContents.setWindowOpenHandler(function (details) {
+    if (/^https?:/.test(details.url)) { shell.openExternal(details.url); return { action: 'deny' }; }
+    return { action: 'allow' };
+  });
+}
+
+// ---------- 자동 업데이트 ----------
+function setupAutoUpdate() {
+  if (!app.isPackaged) {
+    log.info('dev 모드 — 자동 업데이트 건너뜀');
+    return;
+  }
+  function send(status, info) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('update:status', { status: status, info: info || null });
+    }
+  }
+  autoUpdater.on('checking-for-update', function () { send('checking'); });
+  autoUpdater.on('update-available', function (i) { send('available', { version: i.version }); });
+  autoUpdater.on('update-not-available', function () { send('none'); });
+  autoUpdater.on('download-progress', function (p) { send('downloading', { percent: Math.round(p.percent) }); });
+  autoUpdater.on('update-downloaded', function (i) { send('downloaded', { version: i.version }); });
+  autoUpdater.on('error', function (e) { send('error', { message: String(e && e.message || e) }); });
+
+  setTimeout(function () {
+    autoUpdater.checkForUpdates().catch(function (e) { log.warn('update check 실패', e); });
+  }, 4000);
+}
+
+// ---------- 노트 ----------
+function slugify(s) {
+  return String(s || 'note').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || 'note';
+}
+function listNotes() {
+  const dir = store.notesDir();
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(function (f) { return /\.md$/i.test(f); }); } catch (e) { /* 무시 */ }
+  return files.map(function (f) {
+    const full = path.join(dir, f);
+    let st = { mtimeMs: 0 };
+    try { st = fs.statSync(full); } catch (e) { /* 무시 */ }
+    let title = f.replace(/\.md$/i, '');
+    try {
+      const head = fs.readFileSync(full, 'utf8').split('\n')[0] || '';
+      const m = head.match(/^#\s+(.*)/);
+      if (m) title = m[1].trim();
+    } catch (e) { /* 무시 */ }
+    return { file: f, title: title, mtime: st.mtimeMs };
+  }).sort(function (a, b) { return b.mtime - a.mtime; });
+}
+function saveNote(title, content) {
+  const dir = store.notesDir();
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const file = stamp + '_' + slugify(title) + '.md';
+  const body = '# ' + (title || '제목 없음') + '\n\n' + (content || '');
+  fs.writeFileSync(path.join(dir, file), body, 'utf8');
+  return listNotes();
+}
+function readNote(file) {
+  if (!/^[\w.\-가-힣 ]+\.md$/i.test(file)) return '';
+  try { return fs.readFileSync(path.join(store.notesDir(), file), 'utf8'); } catch (e) { return ''; }
+}
+
+// ---------- IPC ----------
+function registerIpc() {
+  ipcMain.handle('app:info', function () {
+    return {
+      version: app.getVersion(),
+      isPackaged: app.isPackaged,
+      platform: process.platform,
+      userData: app.getPath('userData')
+    };
+  });
+
+  ipcMain.handle('settings:get', function () { return store.getSettings(); });
+  ipcMain.handle('settings:set', function (_e, patch) { return store.setSettings(patch); });
+
+  ipcMain.handle('library:list', function () { return library.getBooks(); });
+
+  ipcMain.handle('library:addFolder', async function (event) {
+    const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths.length) return { canceled: true };
+    const pdfs = library.listPdfsInFolder(r.filePaths[0]);
+    if (!pdfs.length) return { canceled: false, added: 0, total: library.getBooks().length, empty: true };
+    const res = await library.addPdfs(pdfs, function (p) { event.sender.send('library:progress', p); });
+    return Object.assign({ canceled: false }, res);
+  });
+
+  ipcMain.handle('library:addFiles', async function (event) {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    });
+    if (r.canceled || !r.filePaths.length) return { canceled: true };
+    const res = await library.addPdfs(r.filePaths, function (p) { event.sender.send('library:progress', p); });
+    return Object.assign({ canceled: false }, res);
+  });
+
+  ipcMain.handle('library:remove', function (_e, bookId) { return library.removeBook(bookId); });
+
+  ipcMain.handle('search:query', function (_e, text) {
+    try { return { ok: true, results: library.search(text, 60) }; }
+    catch (e) { return { ok: false, message: String(e && e.message || e) }; }
+  });
+
+  ipcMain.handle('pdf:open', function (_e, payload) {
+    const books = library.getBooks();
+    const book = books.find(function (b) { return b.id === payload.bookId; });
+    if (!book) return { ok: false, message: '책을 찾을 수 없습니다.' };
+    if (!fs.existsSync(book.path)) return { ok: false, message: '원본 파일이 이동/삭제되었습니다: ' + book.path };
+    const win = new BrowserWindow({
+      width: 1000, height: 1000, title: book.title,
+      webPreferences: { plugins: true }
+    });
+    win.removeMenu();
+    const u = pathToFileURL(book.path);
+    u.hash = 'page=' + (payload.page || 1);
+    win.loadURL(u.href);
+    return { ok: true };
+  });
+
+  ipcMain.handle('ai:research', function (event, query) {
+    if (aiCancel) { try { aiCancel(); } catch (e) { /* 무시 */ } aiCancel = null; }
+    const sender = event.sender;
+    aiCancel = ai.research(query, {
+      onData: function (t) { if (!sender.isDestroyed()) sender.send('ai:data', t); },
+      onDone: function (code) { if (!sender.isDestroyed()) sender.send('ai:done', code); aiCancel = null; },
+      onError: function (m) { if (!sender.isDestroyed()) sender.send('ai:error', m); aiCancel = null; }
+    });
+    return { started: true };
+  });
+  ipcMain.handle('ai:cancel', function () {
+    if (aiCancel) { try { aiCancel(); } catch (e) { /* 무시 */ } aiCancel = null; return { canceled: true }; }
+    return { canceled: false };
+  });
+
+  ipcMain.handle('notes:list', function () { return listNotes(); });
+  ipcMain.handle('notes:save', function (_e, p) { return saveNote(p && p.title, p && p.content); });
+  ipcMain.handle('notes:read', function (_e, file) { return readNote(file); });
+
+  ipcMain.handle('update:check', function () {
+    if (!app.isPackaged) return { ok: false, message: 'dev 모드에서는 업데이트를 확인하지 않습니다.' };
+    autoUpdater.checkForUpdates().catch(function (e) { log.warn(e); });
+    return { ok: true };
+  });
+  ipcMain.handle('update:install', function () {
+    if (app.isPackaged) autoUpdater.quitAndInstall();
+    return { ok: true };
+  });
+
+  ipcMain.handle('open:userData', function () { shell.openPath(app.getPath('userData')); return { ok: true }; });
+}
+
+app.whenReady().then(function () {
+  registerIpc();
+  createWindow();
+  setupAutoUpdate();
+  app.on('activate', function () {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', function () {
+  if (process.platform !== 'darwin') app.quit();
+});
