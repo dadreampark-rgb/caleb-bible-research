@@ -49,7 +49,8 @@
       {
         "provider": "github",
         "owner": "dadreampark-rgb",
-        "repo": "caleb-bible-research"
+        "repo": "caleb-bible-research",
+        "releaseType": "release"
       }
     ]
   }
