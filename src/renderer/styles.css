@@ -186,6 +186,29 @@ mark,.hl{background:var(--hl);color:inherit;border-radius:3px;padding:0 1px;}
 .md-table tr:last-child td{border-bottom:none;}
 .md-table th:last-child,.md-table td:last-child{border-right:none;}
 
+/* ---- 마인드맵 뷰 ---- */
+.ai-output.mapmode{overflow:auto;white-space:normal;}
+.mm-canvas{display:inline-block;min-width:min-content;padding:6px 4px;}
+.mm-item{display:flex;align-items:center;}
+.mm-node{position:relative;background:var(--raise);border:1px solid var(--rule);border-radius:10px;padding:8px 12px;box-shadow:var(--shadow);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;}
+.mm-node.has-kids{cursor:pointer;}
+.mm-node.has-kids:hover{border-color:var(--gold);}
+.mm-node.mm-rt{background:var(--ink);color:var(--ground);font-family:var(--serif);font-weight:700;}
+.mm-label{font-size:.86rem;}
+.mm-caret{color:var(--gold);font-size:.68rem;transition:transform .15s;}
+.mm-node.mm-rt .mm-caret{color:var(--gold-soft,var(--gold));}
+.mm-item.collapsed>.mm-node .mm-caret{transform:rotate(-90deg);}
+.mm-top>.mm-sub>.mm-item>.mm-node{border-left:3px solid var(--gold);}
+
+.mm-sub{position:relative;display:flex;flex-direction:column;gap:12px;margin-left:30px;}
+.mm-sub::before{content:"";position:absolute;left:-30px;top:50%;width:30px;height:2px;background:var(--rule);}
+.mm-sub>.mm-item{position:relative;padding-left:26px;}
+.mm-sub>.mm-item::before{content:"";position:absolute;left:0;top:-6px;bottom:-6px;width:2px;background:var(--rule);}
+.mm-sub>.mm-item:first-child::before{top:50%;}
+.mm-sub>.mm-item:last-child::before{bottom:50%;}
+.mm-sub>.mm-item::after{content:"";position:absolute;left:0;top:50%;width:26px;height:2px;background:var(--rule);}
+.mm-item.collapsed>.mm-sub{display:none;}
+
 /* ---- 출처 패널 ---- */
 .srclist{display:flex;flex-direction:column;gap:7px;margin-top:6px;}
 .srcrow{display:flex;align-items:flex-start;gap:9px;text-align:left;background:var(--raise);border:1px solid var(--rule-2);border-radius:9px;padding:9px 11px;cursor:pointer;color:var(--ink);font:inherit;}

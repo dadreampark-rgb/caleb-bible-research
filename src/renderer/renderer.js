@@ -29,7 +29,28 @@ function highlight(text, terms) {
   return out;
 }
 
-const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '', agentText: '', agentRunning: false, lastAgentTopic: '' };
+const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '', agentText: '', agentRunning: false, lastAgentTopic: '', webViewMode: 'text', agentViewMode: 'text' };
+
+// 결과 영역 클릭: 외부 링크 열기 + 마인드맵 노드 접기/펼치기
+function onOutputClick(e) {
+  const a = e.target.closest('a[data-ext]');
+  if (a) { e.preventDefault(); window.api.openExternal(a.getAttribute('data-ext')); return; }
+  const node = e.target.closest('.mm-node.has-kids');
+  if (node) { const item = node.closest('.mm-item'); if (item) item.classList.toggle('collapsed'); }
+}
+
+// 연구 결과를 글/마인드맵 두 방식으로 렌더
+function renderResultView(outId, text, rootLabel, mode) {
+  const out = $(outId);
+  out.classList.add('rendered');
+  if (mode === 'map' && window.mindmap) {
+    out.classList.add('mapmode');
+    out.innerHTML = window.mindmap.renderMindmapHTML(window.mindmap.buildTree(text, rootLabel || '연구'));
+  } else {
+    out.classList.remove('mapmode');
+    out.innerHTML = window.md ? window.md.renderMarkdown(text) : escapeHtml(text);
+  }
+}
 
 const SOURCES = [
   { key: 'kci', label: '국내 학술' },
@@ -244,9 +265,12 @@ async function runWebResearch(q) {
   out.classList.remove('rendered');
   out.textContent = '';
   state.aiRunning = true;
+  state.webViewMode = 'text';
   $('aiStatus').textContent = 'AI CLI 조사 준비 중…';
   $('btnAiCancel').hidden = false;
   $('btnAiSaveNote').hidden = true;
+  $('btnAiMap').hidden = true;
+  $('btnAiMap').textContent = '마인드맵';
   state.lastQuery = q;
 
   const options = { sources: state.webSources.slice() };
@@ -270,12 +294,16 @@ function onAiDone() {
   $('btnAiCancel').hidden = true;
   const has = !!state.aiText.trim();
   $('btnAiSaveNote').hidden = !has;
-  if (has && window.md) {
-    const out = $('aiOutput');
-    out.innerHTML = window.md.renderMarkdown(state.aiText);
-    out.classList.add('rendered');
-    renderSourcesPanel(window.md.extractSources(state.aiText));
+  $('btnAiMap').hidden = !has;
+  if (has) {
+    renderResultView('aiOutput', state.aiText, state.lastQuery, state.webViewMode);
+    if (window.md) renderSourcesPanel(window.md.extractSources(state.aiText));
   }
+}
+function toggleAiMap() {
+  state.webViewMode = state.webViewMode === 'map' ? 'text' : 'map';
+  $('btnAiMap').textContent = state.webViewMode === 'map' ? '글로 보기' : '마인드맵';
+  renderResultView('aiOutput', state.aiText, state.lastQuery, state.webViewMode);
 }
 function onAiError(m) {
   state.aiRunning = false;
@@ -330,13 +358,16 @@ async function runAgent(topic) {
   resetAgentSteps();
   state.agentText = '';
   state.agentRunning = true;
+  state.agentViewMode = 'text';
   state.lastAgentTopic = topic;
   const out = $('agentOutput');
-  out.classList.remove('rendered');
+  out.classList.remove('rendered', 'mapmode');
   out.textContent = '';
   $('agentStatus').textContent = '연구 진행 중…';
   $('btnAgentCancel').hidden = false;
   $('btnAgentSaveNote').hidden = true;
+  $('btnAgentMap').hidden = true;
+  $('btnAgentMap').textContent = '마인드맵';
   await window.api.agentRun(topic, { sources: state.webSources.slice() });
 }
 function onAgentStep(s) { setAgentStep(s); }
@@ -354,16 +385,20 @@ function onAgentDone(r) {
   state.agentText = mdText;
   const has = !!(mdText && mdText.trim());
   $('btnAgentSaveNote').hidden = !has;
+  $('btnAgentMap').hidden = !has;
   const n = (r && r.evidence && r.evidence.length) || 0;
   $('agentStatus').textContent = (r && r.ok === false)
     ? ('완료 (일부 오류: ' + (r.error || '') + ')')
     : ('완료 · 내 서재 근거 ' + n + '개 반영');
-  if (has && window.md) {
-    const out = $('agentOutput');
-    out.innerHTML = window.md.renderMarkdown(mdText);
-    out.classList.add('rendered');
-    renderSourcesPanel(window.md.extractSources(mdText));
+  if (has) {
+    renderResultView('agentOutput', mdText, state.lastAgentTopic, state.agentViewMode);
+    if (window.md) renderSourcesPanel(window.md.extractSources(mdText));
   }
+}
+function toggleAgentMap() {
+  state.agentViewMode = state.agentViewMode === 'map' ? 'text' : 'map';
+  $('btnAgentMap').textContent = state.agentViewMode === 'map' ? '글로 보기' : '마인드맵';
+  renderResultView('agentOutput', state.agentText, state.lastAgentTopic, state.agentViewMode);
 }
 function onAgentError(m) {
   state.agentRunning = false;
@@ -508,10 +543,8 @@ async function init() {
   });
 
   $('chkIncludeLib').addEventListener('change', function () { window.api.setSettings({ includeLibrary: $('chkIncludeLib').checked }); });
-  $('aiOutput').addEventListener('click', function (e) {
-    const a = e.target.closest('a[data-ext]');
-    if (a) { e.preventDefault(); window.api.openExternal(a.getAttribute('data-ext')); }
-  });
+  $('aiOutput').addEventListener('click', onOutputClick);
+  $('btnAiMap').addEventListener('click', toggleAiMap);
   $('btnAiCancel').addEventListener('click', function () { window.api.cancelResearch(); onAiDone(); });
   $('btnAiSaveNote').addEventListener('click', async function () {
     const title = '웹 조사: ' + (state.lastQuery || '').slice(0, 40);
@@ -534,10 +567,8 @@ async function init() {
     flash('노트에 저장했습니다.');
     if (currentTab === 'notes') refreshNotes();
   });
-  $('agentOutput').addEventListener('click', function (e) {
-    const a = e.target.closest('a[data-ext]');
-    if (a) { e.preventDefault(); window.api.openExternal(a.getAttribute('data-ext')); }
-  });
+  $('agentOutput').addEventListener('click', onOutputClick);
+  $('btnAgentMap').addEventListener('click', toggleAgentMap);
 
   $('btnSettings').addEventListener('click', openSettings);
   $('btnCloseSettings').addEventListener('click', function () { $('settingsModal').hidden = true; });
