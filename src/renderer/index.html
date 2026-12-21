@@ -65,6 +65,7 @@
             <button class="seg active" data-scope="library">내 서재</button>
             <button class="seg" data-scope="web">웹 조사 (AI)</button>
             <button class="seg" data-scope="agent">연구 에이전트</button>
+            <button class="seg" data-scope="verse">구절 도구</button>
           </div>
           <form class="searchbox" id="searchForm">
             <input id="searchInput" type="text" placeholder="본문·주제·키워드를 입력하세요 (예: 포도나무 비유, 칭의와 성화)" autocomplete="off" />
@@ -117,6 +118,8 @@
             <div class="ai-btns">
               <button class="btn ghost" id="btnAgentCancel" hidden>중지</button>
               <button class="btn ghost" id="btnAgentMap" hidden>마인드맵</button>
+              <button class="btn ghost" id="btnAgentSermon" hidden>설교 개요</button>
+              <button class="btn ghost" id="btnAgentLesson" hidden>소그룹 교안</button>
               <button class="btn" id="btnAgentSaveNote" hidden>노트로 저장</button>
             </div>
           </div>
@@ -124,6 +127,24 @@
           <div class="placeholder" id="agentPlaceholder">
             <h3>연구 에이전트 (두 엔진 종합)</h3>
             <p>① 하위 질문으로 분해 → ② <strong>내 서재</strong>에서 근거 수집 → ③ <strong>웹 조사</strong>와 합쳐 <strong>관점 대조표</strong>·핵심 내용·출처 목록으로 종합합니다. 각 주장에는 <code>[서재]</code>·<code>[웹]</code>·<code>[확인 필요]</code> 표시가 붙습니다. 조사할 자료 종류는 <strong>웹 조사</strong> 탭의 선택을 따릅니다.</p>
+          </div>
+        </section>
+
+        <!-- 구절 도구 (원어·역본) -->
+        <section class="airesearch" id="verseView" hidden>
+          <div class="ai-toolbar">
+            <span class="ai-status" id="verseStatus">성경 구절을 입력하면 원어·역본·핵심 단어·주해를 정리합니다 (예: 요 15:1).</span>
+            <div class="ai-btns">
+              <button class="btn ghost" id="btnVerseCancel" hidden>중지</button>
+              <button class="btn ghost" id="btnVerseMap" hidden>마인드맵</button>
+              <button class="btn ghost" id="btnVerseSermon" hidden>설교 개요</button>
+              <button class="btn" id="btnVerseSaveNote" hidden>노트로 저장</button>
+            </div>
+          </div>
+          <div class="ai-output md" id="verseOutput"></div>
+          <div class="placeholder" id="versePlaceholder">
+            <h3>구절 도구 (원어·역본)</h3>
+            <p>성경 구절(예: <code>요 15:1</code>, <code>창 1:1-3</code>)을 입력하면 AI CLI로 <strong>원어 본문·음역</strong>, <strong>역본 비교</strong>, <strong>핵심 단어 분석</strong>, 간단 주해를 정리합니다. 원어·역본 자료는 AI CLI를 통해 조회합니다(확인 필요 항목은 표시).</p>
           </div>
         </section>
       </main>
@@ -173,6 +194,22 @@
       </div>
       <div class="modal-foot">
         <button class="btn primary" id="btnSaveSettings">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 설교/교안 작성 결과 -->
+  <div class="modal" id="composeModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="composeTitle">설교 개요</h2>
+        <button class="icon-btn" id="btnCloseCompose">닫기</button>
+      </div>
+      <div class="modal-body">
+        <div class="ai-output md rendered" id="composeOutput"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn primary" id="btnComposeSave" hidden>노트로 저장</button>
       </div>
     </div>
   </div>

@@ -216,6 +216,9 @@ mark,.hl{background:var(--hl);color:inherit;border-radius:3px;padding:0 1px;}
 .srcnum{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--gold);font-size:.72rem;display:inline-flex;align-items:center;justify-content:center;font-weight:700;}
 .srctext{flex:1;font-size:.82rem;line-height:1.5;word-break:break-word;}
 
+/* ---- 설교/교안 모달 출력 ---- */
+#composeOutput{flex:none;max-height:62vh;overflow:auto;padding:4px 2px;}
+
 /* 스크롤바 */
 ::-webkit-scrollbar{width:10px;height:10px;}
 ::-webkit-scrollbar-thumb{background:var(--rule);border-radius:999px;border:2px solid transparent;background-clip:content-box;}

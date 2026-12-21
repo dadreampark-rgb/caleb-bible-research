@@ -29,7 +29,7 @@ function highlight(text, terms) {
   return out;
 }
 
-const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '', agentText: '', agentRunning: false, lastAgentTopic: '', webViewMode: 'text', agentViewMode: 'text' };
+const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '', agentText: '', agentRunning: false, lastAgentTopic: '', webViewMode: 'text', agentViewMode: 'text', verseText: '', verseViewMode: 'text', lastVerseRef: '', composeText: '', composeTitle: '' };
 
 // 결과 영역 클릭: 외부 링크 열기 + 마인드맵 노드 접기/펼치기
 function onOutputClick(e) {
@@ -386,6 +386,8 @@ function onAgentDone(r) {
   const has = !!(mdText && mdText.trim());
   $('btnAgentSaveNote').hidden = !has;
   $('btnAgentMap').hidden = !has;
+  $('btnAgentSermon').hidden = !has;
+  $('btnAgentLesson').hidden = !has;
   const n = (r && r.evidence && r.evidence.length) || 0;
   $('agentStatus').textContent = (r && r.ok === false)
     ? ('완료 (일부 오류: ' + (r.error || '') + ')')
@@ -408,6 +410,63 @@ function onAgentError(m) {
   out.classList.remove('rendered');
   out.textContent = (state.agentText ? state.agentText + '\n\n' : '') + '⚠ ' + m;
   $('agentPlaceholder').hidden = true;
+}
+
+/* ---------- 구절 도구 (원어·역본) ---------- */
+async function runVerseTool(q) {
+  const info = await window.api.verseInfo(q);
+  if (!info) { $('versePlaceholder').hidden = false; $('verseStatus').textContent = '성경 구절 형식으로 입력하세요 (예: 요 15:1, 창 1:1-3)'; return; }
+  $('versePlaceholder').hidden = true;
+  state.verseText = '';
+  state.verseViewMode = 'text';
+  state.lastVerseRef = info;
+  const out = $('verseOutput');
+  out.classList.remove('rendered', 'mapmode');
+  out.textContent = '';
+  $('verseStatus').textContent = info + ' 조회 중…';
+  $('btnVerseCancel').hidden = false;
+  $('btnVerseMap').hidden = true;
+  $('btnVerseSaveNote').hidden = true;
+  $('btnVerseSermon').hidden = true;
+  const r = await window.api.verseTool(q);
+  $('btnVerseCancel').hidden = true;
+  if ((!r.ok && !r.text) || !r.text) {
+    $('verseStatus').textContent = '오류';
+    out.classList.remove('rendered');
+    out.textContent = '⚠ ' + (r.error || '결과가 없습니다. AI CLI 설정을 확인하세요.');
+    return;
+  }
+  state.verseText = r.text;
+  $('verseStatus').textContent = info + ' · 완료';
+  $('btnVerseSaveNote').hidden = false;
+  $('btnVerseMap').hidden = false;
+  $('btnVerseSermon').hidden = false;
+  renderResultView('verseOutput', r.text, info, state.verseViewMode);
+}
+function toggleVerseMap() {
+  state.verseViewMode = state.verseViewMode === 'map' ? 'text' : 'map';
+  $('btnVerseMap').textContent = state.verseViewMode === 'map' ? '글로 보기' : '마인드맵';
+  renderResultView('verseOutput', state.verseText, state.lastVerseRef, state.verseViewMode);
+}
+
+/* ---------- 설교·교안 작성 ---------- */
+async function doCompose(kind, source, topic) {
+  if (!source || !source.trim()) { flash('먼저 연구/구절 결과가 있어야 합니다.'); return; }
+  const title = kind === 'lesson' ? '소그룹 교안' : '설교 개요';
+  $('composeTitle').textContent = title + ' 생성 중…';
+  $('composeOutput').innerHTML = '<div class="empty-hint">AI CLI로 ' + title + '을(를) 작성하는 중…</div>';
+  $('btnComposeSave').hidden = true;
+  $('composeModal').hidden = false;
+  const r = await window.api.compose(kind, source, topic || '');
+  $('composeTitle').textContent = title;
+  if ((!r.ok && !r.text) || !r.text) {
+    $('composeOutput').innerHTML = '<div class="empty-hint">오류: ' + escapeHtml(r.error || '결과 없음') + '</div>';
+    return;
+  }
+  state.composeText = r.text;
+  state.composeTitle = title + ': ' + String(topic || '').slice(0, 30);
+  $('composeOutput').innerHTML = window.md ? window.md.renderMarkdown(r.text) : escapeHtml(r.text);
+  $('btnComposeSave').hidden = false;
 }
 
 /* ---------- 노트 ---------- */
@@ -450,8 +509,10 @@ function switchScope(scope) {
   $('resultsView').hidden = scope !== 'library';
   $('aiView').hidden = scope !== 'web';
   $('agentView').hidden = scope !== 'agent';
+  $('verseView').hidden = scope !== 'verse';
   if (scope === 'web') $('searchInput').placeholder = '조사할 주제·질문을 입력하세요 (예: 요한복음 15장 포도나무 비유 최신 연구)';
   else if (scope === 'agent') $('searchInput').placeholder = '연구할 본문·주제를 입력하세요 (예: 요한복음 15:1–8 포도나무 비유)';
+  else if (scope === 'verse') $('searchInput').placeholder = '성경 구절을 입력하세요 (예: 요 15:1, 창 1:1-3)';
   else $('searchInput').placeholder = '본문·주제·키워드를 입력하세요 (예: 포도나무 비유, 칭의와 성화)';
 }
 
@@ -539,7 +600,8 @@ async function init() {
     if (!q) return;
     if (state.scope === 'library') runLibrarySearch(q);
     else if (state.scope === 'web') runWebResearch(q);
-    else runAgent(q);
+    else if (state.scope === 'agent') runAgent(q);
+    else runVerseTool(q);
   });
 
   $('chkIncludeLib').addEventListener('change', function () { window.api.setSettings({ includeLibrary: $('chkIncludeLib').checked }); });
@@ -569,6 +631,27 @@ async function init() {
   });
   $('agentOutput').addEventListener('click', onOutputClick);
   $('btnAgentMap').addEventListener('click', toggleAgentMap);
+  $('btnAgentSermon').addEventListener('click', function () { doCompose('sermon', state.agentText, state.lastAgentTopic); });
+  $('btnAgentLesson').addEventListener('click', function () { doCompose('lesson', state.agentText, state.lastAgentTopic); });
+
+  $('verseOutput').addEventListener('click', onOutputClick);
+  $('btnVerseMap').addEventListener('click', toggleVerseMap);
+  $('btnVerseCancel').addEventListener('click', function () { window.api.cliCancel(); $('btnVerseCancel').hidden = true; $('verseStatus').textContent = '중지됨'; });
+  $('btnVerseSermon').addEventListener('click', function () { doCompose('sermon', state.verseText, state.lastVerseRef); });
+  $('btnVerseSaveNote').addEventListener('click', async function () {
+    await window.api.saveNote('구절: ' + state.lastVerseRef, '> 구절: ' + state.lastVerseRef + '\n> 구절 도구 (원어·역본)\n\n' + state.verseText);
+    flash('노트에 저장했습니다.');
+    if (currentTab === 'notes') refreshNotes();
+  });
+
+  $('composeOutput').addEventListener('click', onOutputClick);
+  $('btnCloseCompose').addEventListener('click', function () { $('composeModal').hidden = true; });
+  $('btnComposeSave').addEventListener('click', async function () {
+    await window.api.saveNote(state.composeTitle, state.composeText);
+    flash('노트에 저장했습니다.');
+    $('composeModal').hidden = true;
+    if (currentTab === 'notes') refreshNotes();
+  });
 
   $('btnSettings').addEventListener('click', openSettings);
   $('btnCloseSettings').addEventListener('click', function () { $('settingsModal').hidden = true; });

@@ -35,6 +35,11 @@ contextBridge.exposeInMainWorld('api', {
   onAgentDone: function (cb) { const h = function (_e, r) { cb(r); }; ipcRenderer.on('agent:done', h); return function () { ipcRenderer.removeListener('agent:done', h); }; },
   onAgentError: function (cb) { const h = function (_e, m) { cb(m); }; ipcRenderer.on('agent:error', h); return function () { ipcRenderer.removeListener('agent:error', h); }; },
 
+  verseInfo: function (text) { return ipcRenderer.invoke('verse:info', text); },
+  verseTool: function (ref) { return ipcRenderer.invoke('verse:tool', ref); },
+  compose: function (kind, source, topic) { return ipcRenderer.invoke('compose:run', { kind: kind, source: source, topic: topic }); },
+  cliCancel: function () { return ipcRenderer.invoke('cli:cancel'); },
+
   listNotes: function () { return ipcRenderer.invoke('notes:list'); },
   saveNote: function (title, content) { return ipcRenderer.invoke('notes:save', { title: title, content: content }); },
   readNote: function (file) { return ipcRenderer.invoke('notes:read', file); },

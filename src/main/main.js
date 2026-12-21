@@ -18,6 +18,7 @@ autoUpdater.autoDownload = true;
 let mainWindow = null;
 let aiCancel = null;
 let agentCancel = null;
+let cliCancel = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -202,6 +203,25 @@ function registerIpc() {
   });
   ipcMain.handle('agent:cancel', function () {
     if (agentCancel) { try { agentCancel(); } catch (e) { /* 무시 */ } agentCancel = null; return { canceled: true }; }
+    return { canceled: false };
+  });
+
+  ipcMain.handle('verse:info', function (_e, text) { return library.verseInfo(text); });
+  ipcMain.handle('verse:tool', async function (_e, refText) {
+    if (cliCancel) { try { cliCancel(); } catch (e) { /* 무시 */ } cliCancel = null; }
+    const r = await ai.runCli(ai.buildVersePrompt(refText), { onSpawn: function (k) { cliCancel = k; } });
+    cliCancel = null;
+    return { ok: r.ok, text: r.text, error: r.error };
+  });
+  ipcMain.handle('compose:run', async function (_e, payload) {
+    if (cliCancel) { try { cliCancel(); } catch (e) { /* 무시 */ } cliCancel = null; }
+    payload = payload || {};
+    const r = await ai.runCli(ai.buildComposePrompt(payload.kind, payload.source, payload.topic), { onSpawn: function (k) { cliCancel = k; } });
+    cliCancel = null;
+    return { ok: r.ok, text: r.text, error: r.error };
+  });
+  ipcMain.handle('cli:cancel', function () {
+    if (cliCancel) { try { cliCancel(); } catch (e) { /* 무시 */ } cliCancel = null; return { canceled: true }; }
     return { canceled: false };
   });
 

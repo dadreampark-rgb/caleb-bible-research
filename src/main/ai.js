@@ -92,6 +92,66 @@ function research(userQuery, options, callbacks) {
   };
 }
 
+// 구절 도구: 원어·역본·핵심 단어·주해
+function buildVersePrompt(refText) {
+  return [
+    '당신은 목회자의 성경 연구를 돕는 원어·번역 도우미입니다.',
+    '아래 성경 구절을 한국어로 정리하세요. 확인되지 않은 정보는 지어내지 말고 "확인 필요"로 표시하세요.',
+    '',
+    '[출력 형식 — 마크다운]',
+    '## 본문',
+    '- 원어 본문(히브리어 또는 그리스어)과 음역',
+    '- 주요 역본 비교 (표):',
+    '| 역본 | 본문 |',
+    '| --- | --- |',
+    '| 개역개정 | … |',
+    '| 새번역 | … |',
+    '| NIV | … |',
+    '| ESV | … |',
+    '## 핵심 단어',
+    '| 원어 | 음역 | 품사·문법 | 뜻 | 비고(Strong 번호 등) |',
+    '| --- | --- | --- | --- | --- |',
+    '## 간단 주해',
+    '- 문맥·구조·신학 요지 (각 항목에 근거)',
+    '',
+    '[구절]',
+    refText
+  ].join('\n');
+}
+
+// 설교 개요 / 소그룹 교안 작성 (연구 내용 기반)
+function buildComposePrompt(kind, source, topic) {
+  const head = [
+    '당신은 목회자의 설교·성경공부 준비를 돕는 조력자입니다.',
+    '아래 연구 내용을 바탕으로, 성경 본문에 충실하게 한국어로 작성하세요.',
+    '연구 내용에 없는 사실은 지어내지 마세요.',
+    ''
+  ];
+  let form;
+  if (kind === 'lesson') {
+    form = [
+      '[형식 — 소그룹 성경공부 교안(인도자용), 마크다운]',
+      '## 본문·주제',
+      '## 마음 열기(도입 질문)',
+      '## 본문 관찰 질문',
+      '## 해석 질문',
+      '## 적용 질문',
+      '## 함께 기도할 제목'
+    ];
+  } else {
+    form = [
+      '[형식 — 설교 개요 초안, 마크다운]',
+      '## 본문·제목',
+      '## 중심 메시지 (한 문장)',
+      '## 서론',
+      '## 대지 (3개 내외 — 각 설명과 적용)',
+      '## 예화 제안',
+      '## 결론·적용'
+    ];
+  }
+  return head.concat(form, ['', '[주제]', topic || '', '', '[연구 내용]', source || '']).join('\n');
+}
+
 // 프롬프트 하나를 실행하고 전체 출력을 모아서 돌려준다(연구 에이전트용).
 // opts: { onData(text), onSpawn(killFn) }
 function runCli(prompt, opts) {
@@ -126,4 +186,4 @@ function runCli(prompt, opts) {
   });
 }
 
-module.exports = { research, runCli, buildPrompt, SOURCE_LABELS };
+module.exports = { research, runCli, buildPrompt, buildVersePrompt, buildComposePrompt, SOURCE_LABELS };
