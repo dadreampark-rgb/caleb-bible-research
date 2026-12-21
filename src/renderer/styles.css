@@ -22,6 +22,8 @@
 :root[data-theme="dark"]{ --ground:#101219;--surface:#191C26;--surface-2:#20232E;--raise:#232634;--ink:#ECE7D9;--ink-2:#AEB3C1;--ink-3:#848A9A;--gold:#D7B15C;--green:#6BC79A;--ochre:#E0B25C;--blue:#8FA8E8;--rule:rgba(236,231,217,.16);--rule-2:rgba(236,231,217,.08);--hl:#6b5a1f;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.45);}
 
 *{box-sizing:border-box;}
+/* hidden 속성은 항상 우선(모달·섹션의 display:flex가 hidden을 덮어쓰지 않도록) */
+[hidden]{display:none !important;}
 html,body{margin:0;height:100%;}
 body{background:var(--ground);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;overflow:hidden;}
 .app{display:flex;flex-direction:column;height:100vh;}
