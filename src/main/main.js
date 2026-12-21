@@ -28,8 +28,9 @@ function createWindow() {
     height: 860,
     minWidth: 960,
     minHeight: 640,
-    backgroundColor: '#f4f0e6',
+    backgroundColor: '#eaeef4',
     title: '갈렙바이블연구',
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

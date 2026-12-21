@@ -1,6 +1,6 @@
 {
   "name": "caleb-bible-research",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "갈렙바이블연구 — 내 서재(PDF)와 AI CLI 웹 조사를 한 창에서 엮는 개인용 성경 연구 도구",
   "author": "박태복 (브릿지랩 AI융합연구소)",
   "license": "MIT",
@@ -37,13 +37,18 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "갈렙바이블연구",
+      "uninstallDisplayName": "갈렙바이블연구 ${version}"
     },
     "publish": [
       {

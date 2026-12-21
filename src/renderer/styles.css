@@ -309,3 +309,63 @@ mark,.hl{background:var(--hl);color:inherit;border-radius:3px;padding:0 1px;}
   .work{background:radial-gradient(135% 75% at 88% -8%, color-mix(in srgb, var(--gold) 14%, transparent) 0%, transparent 48%), var(--surface);}
 }
 :root[data-theme="dark"] .work{background:radial-gradient(135% 75% at 88% -8%, color-mix(in srgb, var(--gold) 14%, transparent) 0%, transparent 48%), var(--surface);}
+
+/* ============================================================
+   갈렙목회프로그램 매칭 — 네이비·블루·골드 (클린 라이트)
+   ============================================================ */
+:root{
+  --ground:#EAEEF4; --surface:#FFFFFF; --surface-2:#EBF0F7; --raise:#FFFFFF;
+  --ink:#1C2B46; --ink-2:#45516B; --ink-3:#7A8699;
+  --gold:#B5882F; --rule:rgba(28,43,70,.13); --rule-2:rgba(28,43,70,.07);
+  --navy:#1E3A63; --blue:#2E6BD6; --hl:#FBE7A6;
+  --shadow:0 1px 2px rgba(28,43,70,.06),0 8px 24px rgba(28,43,70,.09);
+}
+@media (prefers-color-scheme:dark){ :root{
+  --ground:#0E1626; --surface:#172138; --surface-2:#1E2A45; --raise:#1B273F;
+  --ink:#EAEFF8; --ink-2:#AEB8CC; --ink-3:#808CA4;
+  --gold:#D7B15C; --rule:rgba(234,239,248,.15); --rule-2:rgba(234,239,248,.07);
+  --navy:#24467A; --blue:#6EA0F0; --hl:#6b5a1f;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.5);
+}}
+:root[data-theme="light"]{
+  --ground:#EAEEF4; --surface:#FFFFFF; --surface-2:#EBF0F7; --raise:#FFFFFF;
+  --ink:#1C2B46; --ink-2:#45516B; --ink-3:#7A8699;
+  --gold:#B5882F; --rule:rgba(28,43,70,.13); --rule-2:rgba(28,43,70,.07);
+  --navy:#1E3A63; --blue:#2E6BD6; --hl:#FBE7A6;
+  --shadow:0 1px 2px rgba(28,43,70,.06),0 8px 24px rgba(28,43,70,.09);
+}
+:root[data-theme="dark"]{
+  --ground:#0E1626; --surface:#172138; --surface-2:#1E2A45; --raise:#1B273F;
+  --ink:#EAEFF8; --ink-2:#AEB8CC; --ink-3:#808CA4;
+  --gold:#D7B15C; --rule:rgba(234,239,248,.15); --rule-2:rgba(234,239,248,.07);
+  --navy:#24467A; --blue:#6EA0F0; --hl:#6b5a1f;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.5);
+}
+
+/* 상단바: 네이비 + 금박 밑줄, 밝은 브랜드 */
+.topbar{ background:var(--navy); border-bottom:none; box-shadow:0 2px 0 color-mix(in srgb, var(--gold) 45%, transparent); }
+.brand .name{ color:#F3F6FB; }
+.brand .vine{ color:#E4C878; }
+.brand .ver{ color:#E4C878; border-color:rgba(228,200,120,.45); background:rgba(255,255,255,.06); }
+.icon-btn{ color:rgba(255,255,255,.88); border-color:rgba(255,255,255,.28); background:rgba(255,255,255,.05); }
+.icon-btn:hover{ color:#fff; border-color:rgba(255,255,255,.6); }
+.update{ color:#E4C878; background:rgba(228,200,120,.16); }
+
+/* 주요 버튼: 네이비(호버 금박 테두리) */
+.btn.primary{ background:var(--navy); border-color:var(--navy); color:#fff; }
+.btn.primary:hover{ background:#24467f; border-color:var(--gold); color:#fff; }
+
+/* 선택 강조: 블루 */
+.hit.sel{ box-shadow:0 0 0 1px var(--blue) inset, var(--shadow); border-color:var(--blue); }
+.searchbox input:focus{ outline-color:var(--blue); }
+.seg.active{ color:var(--navy); }
+
+/* 작업 캔버스: 옅은 블루 글로우 */
+.work{ background:radial-gradient(135% 75% at 88% -8%, color-mix(in srgb, var(--blue) 8%, transparent) 0%, transparent 46%), var(--surface); }
+@media (prefers-color-scheme:dark){ .work{ background:radial-gradient(135% 75% at 88% -8%, color-mix(in srgb, var(--blue) 16%, transparent) 0%, transparent 48%), var(--surface);} }
+:root[data-theme="dark"] .work{ background:radial-gradient(135% 75% at 88% -8%, color-mix(in srgb, var(--blue) 16%, transparent) 0%, transparent 48%), var(--surface);}
+
+/* 마인드맵 루트: 네이비 캡 */
+.mm-node.mm-rt{ background:var(--navy); }
+/* 플레이스홀더 금선 위 블루 혼합 */
+.placeholder h3::before{ background:linear-gradient(90deg, transparent, var(--navy), transparent); }
