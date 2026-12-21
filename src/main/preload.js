@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   search: function (text) { return ipcRenderer.invoke('search:query', text); },
   openPdf: function (bookId, page) { return ipcRenderer.invoke('pdf:open', { bookId: bookId, page: page }); },
 
-  research: function (query) { return ipcRenderer.invoke('ai:research', query); },
+  research: function (query, options) { return ipcRenderer.invoke('ai:research', query, options); },
   cancelResearch: function () { return ipcRenderer.invoke('ai:cancel'); },
   onAiData: function (cb) { const h = function (_e, t) { cb(t); }; ipcRenderer.on('ai:data', h); return function () { ipcRenderer.removeListener('ai:data', h); }; },
   onAiDone: function (cb) { const h = function (_e, c) { cb(c); }; ipcRenderer.on('ai:done', h); return function () { ipcRenderer.removeListener('ai:done', h); }; },
@@ -36,5 +36,6 @@ contextBridge.exposeInMainWorld('api', {
   installUpdate: function () { return ipcRenderer.invoke('update:install'); },
   onUpdateStatus: function (cb) { const h = function (_e, s) { cb(s); }; ipcRenderer.on('update:status', h); return function () { ipcRenderer.removeListener('update:status', h); }; },
 
-  openUserData: function () { return ipcRenderer.invoke('open:userData'); }
+  openUserData: function () { return ipcRenderer.invoke('open:userData'); },
+  openExternal: function (url) { return ipcRenderer.invoke('open:external', url); }
 });

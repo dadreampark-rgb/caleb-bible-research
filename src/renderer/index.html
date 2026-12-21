@@ -83,17 +83,21 @@
 
         <!-- 웹(AI) 조사 -->
         <section class="airesearch" id="aiView" hidden>
+          <div class="ai-controls">
+            <div class="src-chips" id="srcChips"></div>
+            <label class="lib-toggle"><input type="checkbox" id="chkIncludeLib" /><span>내 서재 근거 함께 전달</span></label>
+          </div>
           <div class="ai-toolbar">
-            <span class="ai-status" id="aiStatus">AI CLI 연동 — 질문을 입력하고 검색을 누르세요.</span>
+            <span class="ai-status" id="aiStatus">AI CLI 연동 — 조사할 주제를 입력하고 검색을 누르세요.</span>
             <div class="ai-btns">
               <button class="btn ghost" id="btnAiCancel" hidden>중지</button>
               <button class="btn" id="btnAiSaveNote" hidden>노트로 저장</button>
             </div>
           </div>
-          <pre class="ai-output" id="aiOutput"></pre>
+          <div class="ai-output md" id="aiOutput"></div>
           <div class="placeholder" id="aiPlaceholder">
             <h3>웹 조사 (엔진 B)</h3>
-            <p>이미 쓰시는 AI CLI(기본값 <code>claude</code>)를 통해 국내외 서적·학술지·참고문헌을 조사해 출처와 함께 한국어로 정리합니다. 명령은 <strong>설정</strong>에서 바꿀 수 있습니다.</p>
+            <p>이미 쓰시는 AI CLI(기본값 <code>claude</code>)로 국내외 서적·학술지·참고문헌을 조사해 <strong>출처와 함께</strong> 한국어로 정리합니다. 위에서 <strong>조사할 자료 종류</strong>를 고르고, <strong>내 서재 근거</strong>를 함께 전달하면 두 엔진을 엮어 대조합니다. 명령은 <strong>설정</strong>에서 바꿀 수 있습니다.</p>
           </div>
         </section>
       </main>
@@ -147,6 +151,7 @@
     </div>
   </div>
 
+  <script src="md.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

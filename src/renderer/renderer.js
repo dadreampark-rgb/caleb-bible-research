@@ -29,7 +29,36 @@ function highlight(text, terms) {
   return out;
 }
 
-const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null };
+const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '' };
+
+const SOURCES = [
+  { key: 'kci', label: '국내 학술' },
+  { key: 'atla', label: '해외 신학' },
+  { key: 'scholar', label: '학술 검색' },
+  { key: 'original', label: '원어·성경' },
+  { key: 'books', label: '도서' },
+  { key: 'web', label: '일반 웹' }
+];
+function renderSrcChips() {
+  const wrap = $('srcChips');
+  wrap.innerHTML = '';
+  SOURCES.forEach(function (s) {
+    const on = state.webSources.indexOf(s.key) !== -1;
+    const b = el('button', 'chip' + (on ? ' active' : ''), s.label);
+    b.type = 'button';
+    b.dataset.key = s.key;
+    b.setAttribute('aria-pressed', String(on));
+    b.addEventListener('click', function () {
+      const i = state.webSources.indexOf(s.key);
+      if (i === -1) state.webSources.push(s.key); else state.webSources.splice(i, 1);
+      const active = state.webSources.indexOf(s.key) !== -1;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+      window.api.setSettings({ webSources: state.webSources });
+    });
+    wrap.appendChild(b);
+  });
+}
 
 /* ---------- 테마 ---------- */
 function applyTheme(theme) {
@@ -115,6 +144,7 @@ async function doReindex() {
 
 /* ---------- 검색(서재) ---------- */
 async function runLibrarySearch(q) {
+  state.lastLibraryQuery = q;
   $('searchPlaceholder').hidden = true;
   const head = $('resultsHead'); const list = $('resultsList');
   head.textContent = '검색 중…'; list.innerHTML = '';
@@ -168,9 +198,18 @@ function renderDetail(hit) {
   openBtn.addEventListener('click', function () { openHit(hit); });
   const noteBtn = el('button', 'btn ghost', '노트에 담기');
   noteBtn.addEventListener('click', function () { saveHitToNote(hit); });
-  btns.appendChild(openBtn); btns.appendChild(noteBtn);
+  const webBtn = el('button', 'btn ghost', '웹으로 더 조사');
+  webBtn.addEventListener('click', function () { researchFromLibrary(hit); });
+  btns.appendChild(openBtn); btns.appendChild(noteBtn); btns.appendChild(webBtn);
   card.appendChild(btns);
   body.appendChild(card);
+}
+function researchFromLibrary(hit) {
+  switchScope('web');
+  const q = state.lastLibraryQuery || hit.title;
+  $('searchInput').value = q;
+  $('chkIncludeLib').checked = true;
+  runWebResearch(q);
 }
 async function openHit(hit) {
   const r = await window.api.openPdf(hit.bookId, hit.page);
@@ -185,20 +224,39 @@ async function saveHitToNote(hit) {
 }
 
 /* ---------- AI 웹 조사 ---------- */
+async function buildLibraryContext(q) {
+  try {
+    const r = await window.api.search(q);
+    if (!r.ok || !r.results.length) return '';
+    return r.results.slice(0, 5).map(function (h, i) {
+      return (i + 1) + '. 『' + h.title + '』 ' + h.page + '쪽: ' + h.snippet;
+    }).join('\n');
+  } catch (e) { return ''; }
+}
 async function runWebResearch(q) {
   $('aiPlaceholder').hidden = true;
   state.aiText = '';
-  $('aiOutput').textContent = '';
+  const out = $('aiOutput');
+  out.classList.remove('rendered');
+  out.textContent = '';
   state.aiRunning = true;
-  $('aiStatus').textContent = 'AI CLI 조사 중…';
+  $('aiStatus').textContent = 'AI CLI 조사 준비 중…';
   $('btnAiCancel').hidden = false;
   $('btnAiSaveNote').hidden = true;
   state.lastQuery = q;
-  await window.api.research(q);
+
+  const options = { sources: state.webSources.slice() };
+  if ($('chkIncludeLib').checked) {
+    const ctx = await buildLibraryContext(q);
+    if (ctx) options.libraryContext = ctx;
+  }
+  $('aiStatus').textContent = (options.libraryContext ? '내 서재 근거 포함 · ' : '') + 'AI CLI 조사 중…';
+  await window.api.research(q, options);
 }
 function onAiData(t) {
   state.aiText += t;
   const out = $('aiOutput');
+  out.classList.remove('rendered');
   out.textContent = state.aiText;
   out.scrollTop = out.scrollHeight;
 }
@@ -206,15 +264,47 @@ function onAiDone() {
   state.aiRunning = false;
   $('aiStatus').textContent = '조사 완료.';
   $('btnAiCancel').hidden = true;
-  $('btnAiSaveNote').hidden = !state.aiText.trim();
+  const has = !!state.aiText.trim();
+  $('btnAiSaveNote').hidden = !has;
+  if (has && window.md) {
+    const out = $('aiOutput');
+    out.innerHTML = window.md.renderMarkdown(state.aiText);
+    out.classList.add('rendered');
+    renderSourcesPanel(window.md.extractSources(state.aiText));
+  }
 }
 function onAiError(m) {
   state.aiRunning = false;
   $('aiStatus').textContent = '오류';
   $('btnAiCancel').hidden = true;
   const out = $('aiOutput');
+  out.classList.remove('rendered');
   out.textContent = (state.aiText ? state.aiText + '\n\n' : '') + '⚠ ' + m;
   $('aiPlaceholder').hidden = true;
+}
+function renderSourcesPanel(sources) {
+  const body = $('detailBody');
+  body.innerHTML = '';
+  const card = el('div', 'dcard');
+  card.appendChild(el('div', 'dbook', '웹 조사 출처'));
+  if (!sources.length) {
+    card.appendChild(el('div', 'empty-hint', '추출된 출처 링크가 없습니다. 본문의 (출처: …) 표기를 확인하세요.'));
+  } else {
+    card.appendChild(el('div', 'dpage', sources.length + '개 출처'));
+    const list = el('div', 'srclist');
+    sources.forEach(function (s, i) {
+      const row = el('button', 'srcrow');
+      row.type = 'button';
+      row.title = s.url;
+      const num = el('span', 'srcnum', String(i + 1));
+      const txt = el('span', 'srctext', s.text);
+      row.appendChild(num); row.appendChild(txt);
+      row.addEventListener('click', function () { window.api.openExternal(s.url); });
+      list.appendChild(row);
+    });
+    card.appendChild(list);
+  }
+  body.appendChild(card);
 }
 
 /* ---------- 노트 ---------- */
@@ -326,6 +416,9 @@ async function init() {
   } catch (e) { /* 무시 */ }
   state.settings = await window.api.getSettings();
   applyTheme(state.settings.theme);
+  state.webSources = (state.settings.webSources || ['kci', 'atla', 'scholar', 'original', 'web']).slice();
+  renderSrcChips();
+  $('chkIncludeLib').checked = state.settings.includeLibrary !== false;
   await refreshBooks();
 
   // 이벤트
@@ -344,6 +437,11 @@ async function init() {
     else runWebResearch(q);
   });
 
+  $('chkIncludeLib').addEventListener('change', function () { window.api.setSettings({ includeLibrary: $('chkIncludeLib').checked }); });
+  $('aiOutput').addEventListener('click', function (e) {
+    const a = e.target.closest('a[data-ext]');
+    if (a) { e.preventDefault(); window.api.openExternal(a.getAttribute('data-ext')); }
+  });
   $('btnAiCancel').addEventListener('click', function () { window.api.cancelResearch(); onAiDone(); });
   $('btnAiSaveNote').addEventListener('click', async function () {
     const title = '웹 조사: ' + (state.lastQuery || '').slice(0, 40);

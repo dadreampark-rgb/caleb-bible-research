@@ -161,10 +161,10 @@ function registerIpc() {
     return { ok: true };
   });
 
-  ipcMain.handle('ai:research', function (event, query) {
+  ipcMain.handle('ai:research', function (event, query, options) {
     if (aiCancel) { try { aiCancel(); } catch (e) { /* 무시 */ } aiCancel = null; }
     const sender = event.sender;
-    aiCancel = ai.research(query, {
+    aiCancel = ai.research(query, options || {}, {
       onData: function (t) { if (!sender.isDestroyed()) sender.send('ai:data', t); },
       onDone: function (code) { if (!sender.isDestroyed()) sender.send('ai:done', code); aiCancel = null; },
       onError: function (m) { if (!sender.isDestroyed()) sender.send('ai:error', m); aiCancel = null; }
@@ -191,6 +191,10 @@ function registerIpc() {
   });
 
   ipcMain.handle('open:userData', function () { shell.openPath(app.getPath('userData')); return { ok: true }; });
+  ipcMain.handle('open:external', function (_e, url) {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { ok: true };
+  });
 }
 
 app.whenReady().then(function () {

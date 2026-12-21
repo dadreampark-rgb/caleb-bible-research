@@ -35,7 +35,11 @@ const DEFAULT_SETTINGS = {
   // AI CLI 연동(엔진 B). 기본값은 Claude Code CLI(print 모드).
   aiCliCommand: 'claude',
   aiCliArgs: ['-p', '{prompt}'],
-  theme: 'auto'
+  theme: 'auto',
+  // 웹 조사에서 우선할 소스 종류
+  webSources: ['kci', 'atla', 'scholar', 'original', 'web'],
+  // 웹 조사 시 내 서재 검색 결과를 함께 전달할지
+  includeLibrary: true
 };
 function settingsPath() {
   return path.join(dataDir(), 'settings.json');
