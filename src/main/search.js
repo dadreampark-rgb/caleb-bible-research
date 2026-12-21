@@ -40,6 +40,17 @@ function makeSnippet(text, terms, radius) {
   return snip;
 }
 
+// 특정 위치 주변 스니펫 (구절 검색용)
+function snippetAt(text, index, radius) {
+  radius = radius || 90;
+  const s = Math.max(0, index - radius);
+  const e = Math.min(text.length, index + radius);
+  let snip = text.slice(s, e).trim();
+  if (s > 0) snip = '… ' + snip;
+  if (e < text.length) snip = snip + ' …';
+  return snip;
+}
+
 // chunks: [{ bookId, title, page, text }]
 // 반환: [{ bookId, title, page, score, snippet, terms }]
 function searchChunks(chunks, query, limit) {
@@ -95,4 +106,4 @@ function searchChunks(chunks, query, limit) {
   return results.slice(0, limit);
 }
 
-module.exports = { tokenize, countOccurrences, makeSnippet, searchChunks };
+module.exports = { tokenize, countOccurrences, makeSnippet, snippetAt, searchChunks };

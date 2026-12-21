@@ -151,7 +151,8 @@ async function runLibrarySearch(q) {
   const r = await window.api.search(q);
   if (!r.ok) { head.textContent = '검색 오류: ' + r.message; return; }
   state.results = r.results;
-  head.textContent = '"' + q + '" — ' + r.results.length + '개 결과' + (state.books.length ? '' : ' (등록된 책 없음)');
+  const vr = r.verseRef ? ('구절 ' + r.verseRef + ' · ') : '';
+  head.textContent = vr + '"' + q + '" — ' + r.results.length + '개 결과' + (state.books.length ? '' : ' (등록된 책 없음)');
   renderHits();
 }
 function renderHits() {
@@ -167,7 +168,10 @@ function renderHits() {
     card.dataset.idx = String(idx);
     const top = el('div', 'ht');
     top.appendChild(el('div', 'hbook', hit.title));
-    top.appendChild(el('div', 'hpage', hit.page + '쪽'));
+    const right = el('div', 'hright');
+    if (hit.verse) right.appendChild(el('span', 'vbadge', '구절'));
+    right.appendChild(el('span', 'hpage', hit.page + '쪽'));
+    top.appendChild(right);
     card.appendChild(top);
     const snip = el('div', 'hsnip');
     snip.innerHTML = highlight(hit.snippet, hit.terms);
@@ -189,7 +193,7 @@ function renderDetail(hit) {
   if (!hit) { body.appendChild(el('div', 'empty-hint', '결과를 선택하면 여기에 원문 맥락과 출처가 표시됩니다.')); return; }
   const card = el('div', 'dcard');
   card.appendChild(el('div', 'dbook', hit.title));
-  card.appendChild(el('div', 'dpage', hit.page + '쪽 · 내 서재'));
+  card.appendChild(el('div', 'dpage', (hit.verse && hit.matched ? (hit.matched + ' · ') : '') + hit.page + '쪽 · 내 서재'));
   const ctx = el('div', 'dctx');
   ctx.innerHTML = highlight(hit.snippet, hit.terms);
   card.appendChild(ctx);

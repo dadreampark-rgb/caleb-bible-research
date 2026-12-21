@@ -5,7 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
 const { extractPages } = require('./pdf');
-const { searchChunks } = require('./search');
+const searchMod = require('./search');
+const verse = require('./verse');
 
 // 검색 속도를 위한 메모리 캐시: bookId -> pages[]
 let pageCache = null;
@@ -119,20 +120,55 @@ function buildCache() {
   for (const b of books) {
     const pages = store.loadPages(b.id);
     for (const p of pages) {
-      if (p.text) chunks.push({ bookId: b.id, title: b.title, page: p.page, text: p.text });
+      if (p.text) chunks.push({ bookId: b.id, title: b.title, page: p.page, text: p.text, refs: verse.parseRefs(p.text) });
     }
   }
   pageCache = chunks;
   return chunks;
 }
 
+// 구절 참조로 해당 구절을 다루는 쪽을 찾는다.
+function verseSearch(chunks, qref, limit) {
+  const out = [];
+  for (const chunk of chunks) {
+    if (!chunk.refs || !chunk.refs.length) continue;
+    let hit = null;
+    for (const r of chunk.refs) { if (verse.overlap(qref, r)) { hit = r; break; } }
+    if (!hit) continue;
+    out.push({
+      bookId: chunk.bookId, title: chunk.title, page: chunk.page,
+      score: 1000, snippet: searchMod.snippetAt(chunk.text, hit.index),
+      terms: [hit.match], verse: true, matched: hit.display
+    });
+  }
+  out.sort(function (a, b) { return (a.title === b.title) ? a.page - b.page : String(a.title).localeCompare(b.title); });
+  return out.slice(0, limit || 60);
+}
+
 function search(query, limit) {
+  limit = limit || 60;
   const chunks = buildCache();
-  return searchChunks(chunks, query, limit);
+  const qref = verse.parseQuery(query);
+  const kw = searchMod.searchChunks(chunks, query, limit);
+  if (!qref) return kw;
+
+  // 구절 검색 결과를 키워드 결과와 병합(구절 히트 우선, 중복 제거)
+  const vs = verseSearch(chunks, qref, limit);
+  const seen = {};
+  const merged = [];
+  vs.forEach(function (r) { const k = r.title + '#' + r.page; if (!seen[k]) { seen[k] = 1; merged.push(r); } });
+  kw.forEach(function (r) { const k = r.title + '#' + r.page; if (!seen[k]) { seen[k] = 1; merged.push(r); } });
+  return merged.slice(0, limit);
+}
+
+// 질의가 구절 참조이면 표시용 문자열, 아니면 null
+function verseInfo(query) {
+  const qref = verse.parseQuery(query);
+  return qref ? verse.display(qref) : null;
 }
 
 function invalidateCache() { pageCache = null; }
 
 module.exports = {
-  listPdfsInFolder, addPdfs, reindexAll, removeBook, getBooks, search, invalidateCache, bookIdFor
+  listPdfsInFolder, addPdfs, reindexAll, removeBook, getBooks, search, verseInfo, invalidateCache, bookIdFor
 };

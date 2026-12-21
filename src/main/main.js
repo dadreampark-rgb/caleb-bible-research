@@ -143,7 +143,7 @@ function registerIpc() {
   ipcMain.handle('library:remove', function (_e, bookId) { return library.removeBook(bookId); });
 
   ipcMain.handle('search:query', function (_e, text) {
-    try { return { ok: true, results: library.search(text, 60) }; }
+    try { return { ok: true, results: library.search(text, 60), verseRef: library.verseInfo(text) }; }
     catch (e) { return { ok: false, message: String(e && e.message || e) }; }
   });
 

@@ -97,7 +97,9 @@ button{font-family:inherit;}
 .hit.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset;}
 .hit .ht{display:flex;justify-content:space-between;gap:10px;align-items:baseline;}
 .hit .hbook{font-weight:700;font-size:.9rem;color:var(--ink);word-break:break-word;}
+.hit .hright{display:flex;align-items:center;gap:6px;flex:0 0 auto;}
 .hit .hpage{font-size:.74rem;color:var(--gold);white-space:nowrap;font-variant-numeric:tabular-nums;}
+.vbadge{font-size:.66rem;font-weight:700;color:var(--green);background:color-mix(in srgb,var(--green) 16%,transparent);border-radius:999px;padding:1px 7px;white-space:nowrap;}
 .hit .hsnip{font-size:.84rem;color:var(--ink-2);margin-top:6px;line-height:1.6;}
 mark,.hl{background:var(--hl);color:inherit;border-radius:3px;padding:0 1px;}
 
