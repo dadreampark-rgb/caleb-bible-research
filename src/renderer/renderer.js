@@ -101,6 +101,18 @@ async function doAdd(which) {
   else if (res) $('indexText').textContent = '추가 ' + res.added + '권 · 서재 총 ' + res.total + '권';
 }
 
+async function doReindex() {
+  if (!state.books.length) { flash('먼저 책을 추가하세요.'); return; }
+  if (!confirm('서재 전체(' + state.books.length + '권)를 다시 색인할까요? 책 수에 따라 시간이 걸립니다.')) return;
+  showProgress(true);
+  $('indexBar').style.width = '0%';
+  $('indexText').textContent = '다시 색인 준비…';
+  const r = await window.api.reindex();
+  await refreshBooks();
+  $('indexText').textContent = '다시 색인 완료: ' + r.reindexed + '권' + (r.failed ? (' · 실패 ' + r.failed) : '');
+  setTimeout(function () { showProgress(false); }, 1500);
+}
+
 /* ---------- 검색(서재) ---------- */
 async function runLibrarySearch(q) {
   $('searchPlaceholder').hidden = true;
@@ -319,6 +331,7 @@ async function init() {
   // 이벤트
   $('btnAddFolder').addEventListener('click', function () { doAdd('folder'); });
   $('btnAddFiles').addEventListener('click', function () { doAdd('files'); });
+  $('btnReindex').addEventListener('click', doReindex);
   $('btnRefreshNotes').addEventListener('click', refreshNotes);
   document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { switchTab(t.dataset.tab); }); });
   document.querySelectorAll('.seg').forEach(function (s) { s.addEventListener('click', function () { switchScope(s.dataset.scope); }); });

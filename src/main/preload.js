@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   listBooks: function () { return ipcRenderer.invoke('library:list'); },
   addFolder: function () { return ipcRenderer.invoke('library:addFolder'); },
   addFiles: function () { return ipcRenderer.invoke('library:addFiles'); },
+  reindex: function () { return ipcRenderer.invoke('library:reindex'); },
   removeBook: function (id) { return ipcRenderer.invoke('library:remove', id); },
   onIndexProgress: function (cb) {
     const h = function (_e, p) { cb(p); };

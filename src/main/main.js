@@ -133,6 +133,11 @@ function registerIpc() {
     return Object.assign({ canceled: false }, res);
   });
 
+  ipcMain.handle('library:reindex', async function (event) {
+    const res = await library.reindexAll(function (p) { event.sender.send('library:progress', p); });
+    return res;
+  });
+
   ipcMain.handle('library:remove', function (_e, bookId) { return library.removeBook(bookId); });
 
   ipcMain.handle('search:query', function (_e, text) {

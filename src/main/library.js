@@ -75,6 +75,35 @@ async function addPdfs(filePaths, onProgress) {
   return { added: added, total: books.length };
 }
 
+// 등록된 모든 책을 원본 경로에서 다시 색인한다 (추출 로직이 바뀐 뒤 사용).
+async function reindexAll(onProgress) {
+  const books = store.getBooks();
+  let done = 0, failed = 0;
+  for (let i = 0; i < books.length; i++) {
+    const b = books[i];
+    if (!fs.existsSync(b.path)) {
+      failed++;
+      if (onProgress) onProgress({ phase: 'error', file: b.path, message: '원본 파일 없음', bookDone: i + 1, booksTotal: books.length });
+      continue;
+    }
+    try {
+      const pages = await extractPages(b.path, function (cur, tot) {
+        if (onProgress) onProgress({ phase: 'index', file: b.path, current: cur, total: tot, bookDone: i, booksTotal: books.length });
+      });
+      store.savePages(b.id, pages);
+      b.numPages = pages.length;
+      done++;
+      if (onProgress) onProgress({ phase: 'done', file: b.path, bookDone: i + 1, booksTotal: books.length });
+    } catch (e) {
+      failed++;
+      if (onProgress) onProgress({ phase: 'error', file: b.path, message: String(e && e.message || e), bookDone: i + 1, booksTotal: books.length });
+    }
+  }
+  store.saveBooks(books);
+  pageCache = null;
+  return { reindexed: done, failed: failed, total: books.length };
+}
+
 function removeBook(bookId) {
   const books = store.getBooks().filter(function (b) { return b.id !== bookId; });
   store.saveBooks(books);
@@ -105,5 +134,5 @@ function search(query, limit) {
 function invalidateCache() { pageCache = null; }
 
 module.exports = {
-  listPdfsInFolder, addPdfs, removeBook, getBooks, search, invalidateCache, bookIdFor
+  listPdfsInFolder, addPdfs, reindexAll, removeBook, getBooks, search, invalidateCache, bookIdFor
 };

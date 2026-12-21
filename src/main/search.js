@@ -21,6 +21,8 @@ function countOccurrences(hay, needle) {
   return count;
 }
 
+function compact(s) { return String(s || '').replace(/\s+/g, ''); }
+
 function makeSnippet(text, terms, radius) {
   radius = radius || 90;
   const lower = text.toLowerCase();
@@ -45,12 +47,14 @@ function searchChunks(chunks, query, limit) {
   const terms = tokenize(query);
   if (!terms.length) return [];
   const phrase = terms.join(' ');
+  const phraseCompact = compact(phrase);
   const results = [];
 
   for (let c = 0; c < chunks.length; c++) {
     const chunk = chunks[c];
     const lower = (chunk.text || '').toLowerCase();
     if (!lower) continue;
+    const lowerCompact = compact(lower);
 
     let score = 0;
     let coverage = 0;
@@ -60,14 +64,22 @@ function searchChunks(chunks, query, limit) {
       if (n > 0) {
         coverage++;
         score += n * Math.min(term.length, 6);
+      } else {
+        // 공백 내성: 띄어진 텍스트("포도 나무")도 "포도나무"로 매칭
+        const termCompact = compact(term);
+        const nc = termCompact ? countOccurrences(lowerCompact, termCompact) : 0;
+        if (nc > 0) {
+          coverage++;
+          score += nc * Math.min(term.length, 6) * 0.8;
+        }
       }
     }
     if (coverage === 0) continue;
 
     // 더 많은 검색어를 포함할수록 가산
     score += coverage * 10;
-    // 구문 전체가 등장하면 큰 가산
-    if (terms.length > 1 && lower.indexOf(phrase) !== -1) score += 50;
+    // 구문 전체가 등장하면 큰 가산 (공백 제거 비교 포함)
+    if (terms.length > 1 && (lower.indexOf(phrase) !== -1 || lowerCompact.indexOf(phraseCompact) !== -1)) score += 50;
 
     results.push({
       bookId: chunk.bookId,
