@@ -31,6 +31,7 @@
         <div class="tabs">
           <button class="tab active" data-tab="library">서재</button>
           <button class="tab" data-tab="notes">노트</button>
+          <button class="tab" data-tab="graph">연결</button>
         </div>
 
         <section class="pane" id="pane-library">
@@ -55,6 +56,14 @@
           </div>
           <div class="notelist" id="noteList"></div>
           <div class="empty-hint" id="noteEmpty">저장된 노트가 없습니다.</div>
+        </section>
+
+        <section class="pane" id="pane-graph" hidden>
+          <div class="pane-actions">
+            <button class="btn ghost" id="btnRefreshGraph">새로고침</button>
+          </div>
+          <div class="graphlist" id="graphList"></div>
+          <div class="empty-hint" id="graphEmpty">연구 노트를 저장하면, 성경 구절(장)로 연결된 지식 그래프가 만들어집니다. 한 본문을 다룬 내 노트·서재 쪽이 함께 묶입니다.</div>
         </section>
       </aside>
 
@@ -189,12 +198,24 @@
         <div class="field-row">
           <button class="btn ghost" id="btnOpenData">데이터 폴더 열기</button>
           <button class="btn ghost" id="btnCheckUpdate">업데이트 확인</button>
+          <button class="btn ghost" id="btnDiag">서재 진단</button>
         </div>
         <div class="about" id="aboutBox"></div>
       </div>
       <div class="modal-foot">
         <button class="btn primary" id="btnSaveSettings">저장</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 서재 진단 -->
+  <div class="modal" id="diagModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>서재 진단</h2>
+        <button class="icon-btn" id="btnCloseDiag">닫기</button>
+      </div>
+      <div class="modal-body" id="diagBody"></div>
     </div>
   </div>
 

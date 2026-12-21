@@ -40,6 +40,9 @@ contextBridge.exposeInMainWorld('api', {
   compose: function (kind, source, topic) { return ipcRenderer.invoke('compose:run', { kind: kind, source: source, topic: topic }); },
   cliCancel: function () { return ipcRenderer.invoke('cli:cancel'); },
 
+  graphBuild: function () { return ipcRenderer.invoke('graph:build'); },
+  diagRun: function () { return ipcRenderer.invoke('diag:run'); },
+
   listNotes: function () { return ipcRenderer.invoke('notes:list'); },
   saveNote: function (title, content) { return ipcRenderer.invoke('notes:save', { title: title, content: content }); },
   readNote: function (file) { return ipcRenderer.invoke('notes:read', file); },

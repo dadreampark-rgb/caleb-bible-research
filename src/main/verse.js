@@ -67,7 +67,12 @@ function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 // 긴 이름 먼저 (요일 before 요, 고린도전서 before 고전 등)
 const NAME_ALT = ALL_NAMES.slice().sort(function (a, b) { return b.length - a.length; }).map(esc).join('|');
 // 이름 + 장 + (선택) 절/범위.  영어는 대문자(대소문자 구분)로 오탐 감소, 한글은 자소 경계.
-const REF_RE = new RegExp('(?<![가-힣A-Za-z0-9])(' + NAME_ALT + ')\\s*(\\d{1,3})(?:\\s*[:장]\\s*(\\d{1,3})(?:\\s*[-–~]\\s*(\\d{1,3}))?\\s*절?)?', 'g');
+// 두 형태: "15장 1절"(장형, g3/g4) 과 "15:1-8"(콜론형, g5/g6). "15장"(장만)도 인정.
+const REF_RE = new RegExp(
+  '(?<![가-힣A-Za-z0-9])(' + NAME_ALT + ')\\s*(\\d{1,3})' +
+  '(?:\\s*장(?:\\s*(\\d{1,3})(?:\\s*[-–~]\\s*(\\d{1,3}))?\\s*절?)?' +
+  '|\\s*[:]\\s*(\\d{1,3})(?:\\s*[-–~]\\s*(\\d{1,3}))?)?',
+  'g');
 
 function isSingleKoChar(name) { return /^[가-힣]$/.test(name); }
 
@@ -92,8 +97,9 @@ function parseRefs(text) {
     // 1글자 한글 약어는 절 구분자가 있어야 인정(오탐 방지: "그 시 5개" 거르기)
     if (isSingleKoChar(name) && !hasSep) continue;
     const chapter = parseInt(m[2], 10);
-    const vStart = m[3] != null ? parseInt(m[3], 10) : null;
-    const vEnd = m[4] != null ? parseInt(m[4], 10) : null;
+    let vStart = null, vEnd = null;
+    if (m[3] != null) { vStart = parseInt(m[3], 10); vEnd = m[4] != null ? parseInt(m[4], 10) : null; }
+    else if (m[5] != null) { vStart = parseInt(m[5], 10); vEnd = m[6] != null ? parseInt(m[6], 10) : null; }
     out.push({ code: code, chapter: chapter, vStart: vStart, vEnd: vEnd, index: m.index, match: m[0].trim(), display: display({ code: code, chapter: chapter, vStart: vStart, vEnd: vEnd }) });
   }
   return out;

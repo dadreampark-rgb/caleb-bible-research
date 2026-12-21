@@ -167,8 +167,53 @@ function verseInfo(query) {
   return qref ? verse.display(qref) : null;
 }
 
+// 지식 그래프용: 구절 참조가 있는 서재 쪽들을 items 형태로
+function versePageItems() {
+  const chunks = buildCache();
+  const out = [];
+  for (const c of chunks) {
+    if (c.refs && c.refs.length) {
+      out.push({ source: { type: 'page', id: c.bookId + '#' + c.page, title: c.title, bookId: c.bookId, page: c.page }, refs: c.refs });
+    }
+  }
+  return out;
+}
+
+// 서재 진단(품질 리포트)
+function diag() {
+  const chunks = buildCache();
+  const books = getBooks();
+  const byBook = {};
+  let totalRefs = 0;
+  const chapters = {};
+  for (const c of chunks) {
+    const b = byBook[c.bookId] || (byBook[c.bookId] = { title: c.title, pages: 0, textLen: 0, refs: 0 });
+    b.pages++;
+    b.textLen += (c.text ? c.text.length : 0);
+    const r = c.refs || [];
+    totalRefs += r.length;
+    b.refs += r.length;
+    for (const x of r) chapters[x.code + '.' + x.chapter] = 1;
+  }
+  const lowText = [];
+  Object.keys(byBook).forEach(function (id) {
+    const b = byBook[id];
+    const avg = b.pages ? Math.round(b.textLen / b.pages) : 0;
+    if (b.pages >= 3 && avg < 120) lowText.push({ title: b.title, avg: avg, pages: b.pages });
+  });
+  lowText.sort(function (a, b) { return a.avg - b.avg; });
+  return {
+    books: books.length,
+    pages: chunks.length,
+    verseRefs: totalRefs,
+    uniqueChapters: Object.keys(chapters).length,
+    lowText: lowText.slice(0, 8)
+  };
+}
+
 function invalidateCache() { pageCache = null; }
 
 module.exports = {
-  listPdfsInFolder, addPdfs, reindexAll, removeBook, getBooks, search, verseInfo, invalidateCache, bookIdFor
+  listPdfsInFolder, addPdfs, reindexAll, removeBook, getBooks, search, verseInfo,
+  versePageItems, diag, invalidateCache, bookIdFor
 };

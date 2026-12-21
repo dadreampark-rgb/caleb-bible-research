@@ -471,6 +471,18 @@ async function doCompose(kind, source, topic) {
 
 /* ---------- 노트 ---------- */
 let currentTab = 'library';
+async function openNoteDetail(file, title) {
+  const content = await window.api.readNote(file);
+  const body = $('detailBody');
+  body.innerHTML = '';
+  const card = el('div', 'dcard');
+  card.appendChild(el('div', 'dbook', title));
+  const ctx = el('div', 'dctx md rendered');
+  if (window.md) ctx.innerHTML = window.md.renderMarkdown(content);
+  else ctx.textContent = content;
+  card.appendChild(ctx);
+  body.appendChild(card);
+}
 async function refreshNotes() {
   const notes = await window.api.listNotes();
   const list = $('noteList');
@@ -480,17 +492,7 @@ async function refreshNotes() {
     const row = el('div', 'note');
     row.appendChild(el('div', 'nt', n.title));
     row.appendChild(el('div', 'nm', new Date(n.mtime).toLocaleString('ko-KR')));
-    row.addEventListener('click', async function () {
-      const content = await window.api.readNote(n.file);
-      const body = $('detailBody');
-      body.innerHTML = '';
-      const card = el('div', 'dcard');
-      card.appendChild(el('div', 'dbook', n.title));
-      const ctx = el('div', 'dctx');
-      ctx.textContent = content;
-      card.appendChild(ctx);
-      body.appendChild(card);
-    });
+    row.addEventListener('click', function () { openNoteDetail(n.file, n.title); });
     list.appendChild(row);
   });
 }
@@ -501,7 +503,65 @@ function switchTab(tab) {
   document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.dataset.tab === tab); });
   $('pane-library').hidden = tab !== 'library';
   $('pane-notes').hidden = tab !== 'notes';
+  $('pane-graph').hidden = tab !== 'graph';
   if (tab === 'notes') refreshNotes();
+  if (tab === 'graph') renderGraph();
+}
+
+/* ---------- 지식 그래프 (연결) ---------- */
+async function renderGraph() {
+  const list = $('graphList');
+  list.innerHTML = '<div class="empty-hint">연결을 분석하는 중…</div>';
+  const entities = await window.api.graphBuild();
+  list.innerHTML = '';
+  $('graphEmpty').hidden = entities.length > 0;
+  entities.forEach(function (e) {
+    const row = el('div', 'gentity');
+    const head = el('div', 'ghead');
+    head.appendChild(el('span', 'glabel', e.label));
+    head.appendChild(el('span', 'gmeta', '노트 ' + e.notes.length + ' · 서재 ' + (e.pageTotal != null ? e.pageTotal : e.pages.length)));
+    const sub = el('div', 'gsub');
+    sub.hidden = true;
+    e.notes.forEach(function (n) {
+      const b = el('button', 'gitem'); b.type = 'button';
+      b.appendChild(el('span', 'gbadge gnote', '노트'));
+      b.appendChild(el('span', 'gitext', n.title + (n.refDisplay ? (' · ' + n.refDisplay) : '')));
+      b.addEventListener('click', function () { openNoteDetail(n.file, n.title); });
+      sub.appendChild(b);
+    });
+    e.pages.forEach(function (p) {
+      const b = el('button', 'gitem'); b.type = 'button';
+      b.appendChild(el('span', 'gbadge gpage', '서재'));
+      b.appendChild(el('span', 'gitext', p.title + ' · ' + p.page + '쪽' + (p.refDisplay ? (' · ' + p.refDisplay) : '')));
+      b.addEventListener('click', function () { window.api.openPdf(p.bookId, p.page); });
+      sub.appendChild(b);
+    });
+    if (e.pageTotal != null && e.pageTotal > e.pages.length) sub.appendChild(el('div', 'gmore', '… 외 서재 ' + (e.pageTotal - e.pages.length) + '쪽'));
+    head.addEventListener('click', function () { sub.hidden = !sub.hidden; row.classList.toggle('open', !sub.hidden); });
+    row.appendChild(head);
+    row.appendChild(sub);
+    list.appendChild(row);
+  });
+}
+
+/* ---------- 서재 진단 ---------- */
+async function openDiag() {
+  const d = await window.api.diagRun();
+  const body = $('diagBody');
+  body.innerHTML = '';
+  const stats = el('div', 'diag-stats');
+  [['등록된 책', d.books + '권'], ['색인된 쪽(텍스트)', d.pages + '쪽'], ['탐지된 구절 참조', d.verseRefs + '개'], ['고유 성경 장', d.uniqueChapters + '개'], ['연구 노트', d.notes + '개']]
+    .forEach(function (r) { const row = el('div', 'diag-row'); row.appendChild(el('span', 'diag-k', r[0])); row.appendChild(el('span', 'diag-v', r[1])); stats.appendChild(row); });
+  body.appendChild(stats);
+  body.appendChild(el('div', 'diag-sub', '추출 품질 점검 — 평균 텍스트가 적은 책(OCR 재확인 권장)'));
+  if (!d.lowText || !d.lowText.length) {
+    body.appendChild(el('div', 'empty-hint', '품질이 의심되는 책이 없습니다.'));
+  } else {
+    const low = el('div', 'diag-low');
+    d.lowText.forEach(function (b) { const row = el('div', 'diag-row'); row.appendChild(el('span', 'diag-k', b.title)); row.appendChild(el('span', 'diag-v', '평균 ' + b.avg + '자 · ' + b.pages + '쪽')); low.appendChild(row); });
+    body.appendChild(low);
+  }
+  $('diagModal').hidden = false;
 }
 function switchScope(scope) {
   state.scope = scope;
@@ -591,6 +651,9 @@ async function init() {
   $('btnAddFiles').addEventListener('click', function () { doAdd('files'); });
   $('btnReindex').addEventListener('click', doReindex);
   $('btnRefreshNotes').addEventListener('click', refreshNotes);
+  $('btnRefreshGraph').addEventListener('click', renderGraph);
+  $('btnDiag').addEventListener('click', openDiag);
+  $('btnCloseDiag').addEventListener('click', function () { $('diagModal').hidden = true; });
   document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { switchTab(t.dataset.tab); }); });
   document.querySelectorAll('.seg').forEach(function (s) { s.addEventListener('click', function () { switchScope(s.dataset.scope); }); });
 

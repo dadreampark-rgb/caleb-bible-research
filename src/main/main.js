@@ -10,6 +10,8 @@ const store = require('./store');
 const library = require('./library');
 const ai = require('./ai');
 const agent = require('./agent');
+const verse = require('./verse');
+const graph = require('./graph');
 
 log.transports.file.level = 'info';
 autoUpdater.logger = log;
@@ -99,6 +101,19 @@ function saveNote(title, content) {
 function readNote(file) {
   if (!/^[\w.\-가-힣 ]+\.md$/i.test(file)) return '';
   try { return fs.readFileSync(path.join(store.notesDir(), file), 'utf8'); } catch (e) { return ''; }
+}
+function listNotesFull() {
+  const dir = store.notesDir();
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(function (f) { return /\.md$/i.test(f); }); } catch (e) { /* 무시 */ }
+  return files.map(function (f) {
+    let content = '';
+    try { content = fs.readFileSync(path.join(dir, f), 'utf8'); } catch (e) { /* 무시 */ }
+    let title = f.replace(/\.md$/i, '');
+    const m = (content.split('\n')[0] || '').match(/^#\s+(.*)/);
+    if (m) title = m[1].trim();
+    return { file: f, title: title, content: content };
+  });
 }
 
 // ---------- IPC ----------
@@ -223,6 +238,20 @@ function registerIpc() {
   ipcMain.handle('cli:cancel', function () {
     if (cliCancel) { try { cliCancel(); } catch (e) { /* 무시 */ } cliCancel = null; return { canceled: true }; }
     return { canceled: false };
+  });
+
+  ipcMain.handle('graph:build', function () {
+    const items = [];
+    listNotesFull().forEach(function (n) {
+      items.push({ source: { type: 'note', id: n.file, title: n.title, file: n.file }, refs: verse.parseRefs(n.content) });
+    });
+    library.versePageItems().forEach(function (it) { items.push(it); });
+    return graph.buildGraph(items);
+  });
+  ipcMain.handle('diag:run', function () {
+    const d = library.diag();
+    d.notes = listNotesFull().length;
+    return d;
   });
 
   ipcMain.handle('notes:list', function () { return listNotes(); });
