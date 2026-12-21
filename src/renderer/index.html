@@ -64,6 +64,7 @@
           <div class="scope" role="tablist">
             <button class="seg active" data-scope="library">내 서재</button>
             <button class="seg" data-scope="web">웹 조사 (AI)</button>
+            <button class="seg" data-scope="agent">연구 에이전트</button>
           </div>
           <form class="searchbox" id="searchForm">
             <input id="searchInput" type="text" placeholder="본문·주제·키워드를 입력하세요 (예: 포도나무 비유, 칭의와 성화)" autocomplete="off" />
@@ -98,6 +99,29 @@
           <div class="placeholder" id="aiPlaceholder">
             <h3>웹 조사 (엔진 B)</h3>
             <p>이미 쓰시는 AI CLI(기본값 <code>claude</code>)로 국내외 서적·학술지·참고문헌을 조사해 <strong>출처와 함께</strong> 한국어로 정리합니다. 위에서 <strong>조사할 자료 종류</strong>를 고르고, <strong>내 서재 근거</strong>를 함께 전달하면 두 엔진을 엮어 대조합니다. 명령은 <strong>설정</strong>에서 바꿀 수 있습니다.</p>
+          </div>
+        </section>
+
+        <!-- 연구 에이전트 -->
+        <section class="agent" id="agentView" hidden>
+          <div class="agent-steps" id="agentSteps">
+            <div class="astep" data-step="plan"><span class="adot"></span><span class="alabel">① 계획</span><span class="adetail"></span></div>
+            <div class="asep"></div>
+            <div class="astep" data-step="gather"><span class="adot"></span><span class="alabel">② 수집</span><span class="adetail"></span></div>
+            <div class="asep"></div>
+            <div class="astep" data-step="synth"><span class="adot"></span><span class="alabel">③ 종합·검증</span><span class="adetail"></span></div>
+          </div>
+          <div class="ai-toolbar">
+            <span class="ai-status" id="agentStatus">본문·주제를 입력하고 검색을 누르면, 내 서재와 웹을 엮어 연구합니다.</span>
+            <div class="ai-btns">
+              <button class="btn ghost" id="btnAgentCancel" hidden>중지</button>
+              <button class="btn" id="btnAgentSaveNote" hidden>노트로 저장</button>
+            </div>
+          </div>
+          <div class="ai-output md" id="agentOutput"></div>
+          <div class="placeholder" id="agentPlaceholder">
+            <h3>연구 에이전트 (두 엔진 종합)</h3>
+            <p>① 하위 질문으로 분해 → ② <strong>내 서재</strong>에서 근거 수집 → ③ <strong>웹 조사</strong>와 합쳐 <strong>관점 대조표</strong>·핵심 내용·출처 목록으로 종합합니다. 각 주장에는 <code>[서재]</code>·<code>[웹]</code>·<code>[확인 필요]</code> 표시가 붙습니다. 조사할 자료 종류는 <strong>웹 조사</strong> 탭의 선택을 따릅니다.</p>
           </div>
         </section>
       </main>

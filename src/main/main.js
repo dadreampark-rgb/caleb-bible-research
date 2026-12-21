@@ -9,6 +9,7 @@ const { autoUpdater } = require('electron-updater');
 const store = require('./store');
 const library = require('./library');
 const ai = require('./ai');
+const agent = require('./agent');
 
 log.transports.file.level = 'info';
 autoUpdater.logger = log;
@@ -16,6 +17,7 @@ autoUpdater.autoDownload = true;
 
 let mainWindow = null;
 let aiCancel = null;
+let agentCancel = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -173,6 +175,33 @@ function registerIpc() {
   });
   ipcMain.handle('ai:cancel', function () {
     if (aiCancel) { try { aiCancel(); } catch (e) { /* 무시 */ } aiCancel = null; return { canceled: true }; }
+    return { canceled: false };
+  });
+
+  ipcMain.handle('agent:run', async function (event, topic, options) {
+    if (agentCancel) { try { agentCancel(); } catch (e) { /* 무시 */ } agentCancel = null; }
+    const sender = event.sender;
+    const deps = {
+      runCli: ai.runCli,
+      search: function (q) { return library.search(q, 20); }
+    };
+    const hooks = {
+      step: function (id, status, detail) { if (!sender.isDestroyed()) sender.send('agent:step', { id: id, status: status, detail: detail }); },
+      data: function (t) { if (!sender.isDestroyed()) sender.send('agent:data', t); },
+      onSpawn: function (kill) { agentCancel = kill; }
+    };
+    try {
+      const res = await agent.runResearch(topic, options || {}, deps, hooks);
+      if (!sender.isDestroyed()) sender.send('agent:done', { ok: res.ok, error: res.error, markdown: res.markdown, plan: res.plan, evidence: res.evidence });
+    } catch (e) {
+      if (!sender.isDestroyed()) sender.send('agent:error', String(e && e.message || e));
+    } finally {
+      agentCancel = null;
+    }
+    return { started: true };
+  });
+  ipcMain.handle('agent:cancel', function () {
+    if (agentCancel) { try { agentCancel(); } catch (e) { /* 무시 */ } agentCancel = null; return { canceled: true }; }
     return { canceled: false };
   });
 

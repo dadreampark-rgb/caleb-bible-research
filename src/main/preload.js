@@ -28,6 +28,13 @@ contextBridge.exposeInMainWorld('api', {
   onAiDone: function (cb) { const h = function (_e, c) { cb(c); }; ipcRenderer.on('ai:done', h); return function () { ipcRenderer.removeListener('ai:done', h); }; },
   onAiError: function (cb) { const h = function (_e, m) { cb(m); }; ipcRenderer.on('ai:error', h); return function () { ipcRenderer.removeListener('ai:error', h); }; },
 
+  agentRun: function (topic, options) { return ipcRenderer.invoke('agent:run', topic, options); },
+  agentCancel: function () { return ipcRenderer.invoke('agent:cancel'); },
+  onAgentStep: function (cb) { const h = function (_e, s) { cb(s); }; ipcRenderer.on('agent:step', h); return function () { ipcRenderer.removeListener('agent:step', h); }; },
+  onAgentData: function (cb) { const h = function (_e, t) { cb(t); }; ipcRenderer.on('agent:data', h); return function () { ipcRenderer.removeListener('agent:data', h); }; },
+  onAgentDone: function (cb) { const h = function (_e, r) { cb(r); }; ipcRenderer.on('agent:done', h); return function () { ipcRenderer.removeListener('agent:done', h); }; },
+  onAgentError: function (cb) { const h = function (_e, m) { cb(m); }; ipcRenderer.on('agent:error', h); return function () { ipcRenderer.removeListener('agent:error', h); }; },
+
   listNotes: function () { return ipcRenderer.invoke('notes:list'); },
   saveNote: function (title, content) { return ipcRenderer.invoke('notes:save', { title: title, content: content }); },
   readNote: function (file) { return ipcRenderer.invoke('notes:read', file); },

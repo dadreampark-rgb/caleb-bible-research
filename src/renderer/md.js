@@ -22,6 +22,10 @@
     return s;
   }
 
+  function splitRow(line) {
+    return line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(function (c) { return c.trim(); });
+  }
+
   function renderMarkdown(src) {
     const lines = escape(src).replace(/\r\n/g, '\n').split('\n');
     let html = '';
@@ -53,6 +57,24 @@
 
       const um = t.match(/^[-*+]\s+(.*)$/);
       if (um) { if (!inList || listType !== 'ul') { closeList(); html += '<ul class="md-ul">'; inList = true; listType = 'ul'; } html += '<li>' + inline(um[1]) + '</li>'; continue; }
+
+      // GFM 표: 헤더행 + 구분선 + 행들 (양끝 파이프 형식)
+      if (/^\|.+\|$/.test(t) && i + 1 < lines.length && /^\|[\s:\-|]+\|$/.test(lines[i + 1].trim())) {
+        closeList();
+        const header = splitRow(t);
+        i++; // 구분선 건너뜀
+        const rows = [];
+        while (i + 1 < lines.length && /^\|.+\|$/.test(lines[i + 1].trim())) {
+          i++;
+          rows.push(splitRow(lines[i].trim()));
+        }
+        const th = '<thead><tr>' + header.map(function (c) { return '<th>' + inline(c) + '</th>'; }).join('') + '</tr></thead>';
+        const tb = '<tbody>' + rows.map(function (r) {
+          return '<tr>' + r.map(function (c) { return '<td>' + inline(c) + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody>';
+        html += '<div class="md-table-wrap"><table class="md-table">' + th + tb + '</table></div>';
+        continue;
+      }
 
       closeList();
       html += '<p>' + inline(t) + '</p>';

@@ -92,4 +92,38 @@ function research(userQuery, options, callbacks) {
   };
 }
 
-module.exports = { research, buildPrompt, SOURCE_LABELS };
+// 프롬프트 하나를 실행하고 전체 출력을 모아서 돌려준다(연구 에이전트용).
+// opts: { onData(text), onSpawn(killFn) }
+function runCli(prompt, opts) {
+  opts = opts || {};
+  const store = require('./store');
+  const settings = store.getSettings();
+  const cmd = settings.aiCliCommand || 'claude';
+  const args = (settings.aiCliArgs || ['-p', '{prompt}']).map(function (a) {
+    return a.replace('{prompt}', prompt);
+  });
+  return new Promise(function (resolve) {
+    let child, out = '', err = '';
+    try {
+      child = spawn(cmd, args, { shell: true });
+    } catch (e) {
+      resolve({ ok: false, text: '', error: 'AI CLI 실행 실패: ' + String(e && e.message || e) });
+      return;
+    }
+    if (opts.onSpawn) opts.onSpawn(function () { try { child.kill(); } catch (e) { /* 무시 */ } });
+    child.stdout.on('data', function (d) { const s = d.toString(); out += s; if (opts.onData) opts.onData(s); });
+    child.stderr.on('data', function (d) { err += d.toString(); });
+    child.on('error', function (e) {
+      const msg = (e && e.code === 'ENOENT')
+        ? 'AI CLI "' + cmd + '" 를 찾을 수 없습니다. 설정에서 명령을 확인하세요(예: claude).'
+        : 'AI CLI 오류: ' + String(e && e.message || e);
+      resolve({ ok: false, text: out, error: msg });
+    });
+    child.on('close', function (code) {
+      const text = out || err;
+      resolve({ ok: (code === 0 || !!out.trim()), text: text, error: code === 0 ? null : ('종료 코드 ' + code) });
+    });
+  });
+}
+
+module.exports = { research, runCli, buildPrompt, SOURCE_LABELS };

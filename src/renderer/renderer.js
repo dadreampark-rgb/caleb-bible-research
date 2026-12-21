@@ -29,7 +29,7 @@ function highlight(text, terms) {
   return out;
 }
 
-const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '' };
+const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '', agentText: '', agentRunning: false, lastAgentTopic: '' };
 
 const SOURCES = [
   { key: 'kci', label: '국내 학술' },
@@ -307,6 +307,70 @@ function renderSourcesPanel(sources) {
   body.appendChild(card);
 }
 
+/* ---------- 연구 에이전트 ---------- */
+function resetAgentSteps() {
+  ['plan', 'gather', 'synth'].forEach(function (id) {
+    const s = document.querySelector('.astep[data-step="' + id + '"]');
+    if (s) { s.classList.remove('run', 'done', 'error'); s.querySelector('.adetail').textContent = ''; }
+  });
+}
+function setAgentStep(s) {
+  const node = document.querySelector('.astep[data-step="' + s.id + '"]');
+  if (!node) return;
+  node.classList.remove('run', 'done', 'error');
+  node.classList.add(s.status);
+  node.querySelector('.adetail').textContent = s.detail || '';
+}
+async function runAgent(topic) {
+  $('agentPlaceholder').hidden = true;
+  resetAgentSteps();
+  state.agentText = '';
+  state.agentRunning = true;
+  state.lastAgentTopic = topic;
+  const out = $('agentOutput');
+  out.classList.remove('rendered');
+  out.textContent = '';
+  $('agentStatus').textContent = '연구 진행 중…';
+  $('btnAgentCancel').hidden = false;
+  $('btnAgentSaveNote').hidden = true;
+  await window.api.agentRun(topic, { sources: state.webSources.slice() });
+}
+function onAgentStep(s) { setAgentStep(s); }
+function onAgentData(t) {
+  state.agentText += t;
+  const out = $('agentOutput');
+  out.classList.remove('rendered');
+  out.textContent = state.agentText;
+  out.scrollTop = out.scrollHeight;
+}
+function onAgentDone(r) {
+  state.agentRunning = false;
+  $('btnAgentCancel').hidden = true;
+  const mdText = (r && r.markdown) || state.agentText;
+  state.agentText = mdText;
+  const has = !!(mdText && mdText.trim());
+  $('btnAgentSaveNote').hidden = !has;
+  const n = (r && r.evidence && r.evidence.length) || 0;
+  $('agentStatus').textContent = (r && r.ok === false)
+    ? ('완료 (일부 오류: ' + (r.error || '') + ')')
+    : ('완료 · 내 서재 근거 ' + n + '개 반영');
+  if (has && window.md) {
+    const out = $('agentOutput');
+    out.innerHTML = window.md.renderMarkdown(mdText);
+    out.classList.add('rendered');
+    renderSourcesPanel(window.md.extractSources(mdText));
+  }
+}
+function onAgentError(m) {
+  state.agentRunning = false;
+  $('btnAgentCancel').hidden = true;
+  $('agentStatus').textContent = '오류';
+  const out = $('agentOutput');
+  out.classList.remove('rendered');
+  out.textContent = (state.agentText ? state.agentText + '\n\n' : '') + '⚠ ' + m;
+  $('agentPlaceholder').hidden = true;
+}
+
 /* ---------- 노트 ---------- */
 let currentTab = 'library';
 async function refreshNotes() {
@@ -346,9 +410,10 @@ function switchScope(scope) {
   document.querySelectorAll('.seg').forEach(function (s) { s.classList.toggle('active', s.dataset.scope === scope); });
   $('resultsView').hidden = scope !== 'library';
   $('aiView').hidden = scope !== 'web';
-  $('searchInput').placeholder = scope === 'web'
-    ? '조사할 주제·질문을 입력하세요 (예: 요한복음 15장 포도나무 비유 최신 연구)'
-    : '본문·주제·키워드를 입력하세요 (예: 포도나무 비유, 칭의와 성화)';
+  $('agentView').hidden = scope !== 'agent';
+  if (scope === 'web') $('searchInput').placeholder = '조사할 주제·질문을 입력하세요 (예: 요한복음 15장 포도나무 비유 최신 연구)';
+  else if (scope === 'agent') $('searchInput').placeholder = '연구할 본문·주제를 입력하세요 (예: 요한복음 15:1–8 포도나무 비유)';
+  else $('searchInput').placeholder = '본문·주제·키워드를 입력하세요 (예: 포도나무 비유, 칭의와 성화)';
 }
 
 /* ---------- 설정 ---------- */
@@ -434,7 +499,8 @@ async function init() {
     const q = $('searchInput').value.trim();
     if (!q) return;
     if (state.scope === 'library') runLibrarySearch(q);
-    else runWebResearch(q);
+    else if (state.scope === 'web') runWebResearch(q);
+    else runAgent(q);
   });
 
   $('chkIncludeLib').addEventListener('change', function () { window.api.setSettings({ includeLibrary: $('chkIncludeLib').checked }); });
@@ -451,6 +517,24 @@ async function init() {
     if (currentTab === 'notes') refreshNotes();
   });
 
+  $('btnAgentCancel').addEventListener('click', function () {
+    window.api.agentCancel();
+    state.agentRunning = false;
+    $('btnAgentCancel').hidden = true;
+    $('agentStatus').textContent = '중지됨';
+  });
+  $('btnAgentSaveNote').addEventListener('click', async function () {
+    const title = '연구: ' + (state.lastAgentTopic || '').slice(0, 40);
+    const content = '> 주제: ' + (state.lastAgentTopic || '') + '\n> 연구 에이전트 (엔진 A + B 종합)\n\n' + state.agentText;
+    await window.api.saveNote(title, content);
+    flash('노트에 저장했습니다.');
+    if (currentTab === 'notes') refreshNotes();
+  });
+  $('agentOutput').addEventListener('click', function (e) {
+    const a = e.target.closest('a[data-ext]');
+    if (a) { e.preventDefault(); window.api.openExternal(a.getAttribute('data-ext')); }
+  });
+
   $('btnSettings').addEventListener('click', openSettings);
   $('btnCloseSettings').addEventListener('click', function () { $('settingsModal').hidden = true; });
   $('btnSaveSettings').addEventListener('click', saveSettings);
@@ -465,6 +549,10 @@ async function init() {
   window.api.onAiData(onAiData);
   window.api.onAiDone(onAiDone);
   window.api.onAiError(onAiError);
+  window.api.onAgentStep(onAgentStep);
+  window.api.onAgentData(onAgentData);
+  window.api.onAgentDone(onAgentDone);
+  window.api.onAgentError(onAgentError);
   window.api.onUpdateStatus(onUpdateStatus);
 }
 
