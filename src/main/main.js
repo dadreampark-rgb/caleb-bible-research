@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -23,10 +23,12 @@ let agentCancel = null;
 let cliCancel = null;
 
 function createWindow() {
+  // 멀티패널 워크스페이스 — 화면 작업영역에 맞춰 크게 시작
+  const wa = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 860,
-    minWidth: 960,
+    width: Math.min(1720, wa.width - 24),
+    height: Math.min(1000, wa.height - 24),
+    minWidth: 1024,
     minHeight: 640,
     backgroundColor: '#eaeef4',
     title: '갈렙바이블연구',

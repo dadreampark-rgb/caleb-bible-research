@@ -29,7 +29,7 @@ function highlight(text, terms) {
   return out;
 }
 
-const state = { scope: 'library', books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '', agentText: '', agentRunning: false, lastAgentTopic: '', webViewMode: 'text', agentViewMode: 'text', verseText: '', verseViewMode: 'text', lastVerseRef: '', composeText: '', composeTitle: '' };
+const state = { books: [], results: [], selected: null, aiText: '', aiRunning: false, settings: null, webSources: [], lastLibraryQuery: '', agentText: '', agentRunning: false, lastAgentTopic: '', webViewMode: 'text', agentViewMode: 'text', verseText: '', verseViewMode: 'text', lastVerseRef: '', composeText: '', composeTitle: '' };
 
 // 결과 영역 클릭: 외부 링크 열기 + 마인드맵 노드 접기/펼치기
 function onOutputClick(e) {
@@ -97,6 +97,9 @@ function renderBooks() {
   const list = $('bookList');
   list.innerHTML = '';
   $('bookEmpty').hidden = state.books.length > 0;
+  const totalPages = state.books.reduce(function (a, b) { return a + (b.numPages || 0); }, 0);
+  const st = $('stLib');
+  if (st) st.textContent = '서재 ' + state.books.length + '권 · ' + totalPages.toLocaleString('ko-KR') + '쪽 색인';
   state.books.forEach(function (b) {
     const row = el('div', 'book');
     const info = el('div', 'bi');
@@ -206,6 +209,7 @@ function selectHit(idx) {
   state.selected = idx;
   const cards = document.querySelectorAll('.hit');
   cards.forEach(function (c) { c.classList.toggle('sel', c.dataset.idx === String(idx)); });
+  openPanel('detail');
   renderDetail(state.results[idx]);
 }
 function renderDetail(hit) {
@@ -230,9 +234,9 @@ function renderDetail(hit) {
   body.appendChild(card);
 }
 function researchFromLibrary(hit) {
-  switchScope('web');
   const q = state.lastLibraryQuery || hit.title;
-  $('searchInput').value = q;
+  openPanel('web');
+  $('webInput').value = q;
   $('chkIncludeLib').checked = true;
   runWebResearch(q);
 }
@@ -315,6 +319,7 @@ function onAiError(m) {
   $('aiPlaceholder').hidden = true;
 }
 function renderSourcesPanel(sources) {
+  openPanel('detail');
   const body = $('detailBody');
   body.innerHTML = '';
   const card = el('div', 'dcard');
@@ -473,6 +478,7 @@ async function doCompose(kind, source, topic) {
 let currentTab = 'library';
 async function openNoteDetail(file, title) {
   const content = await window.api.readNote(file);
+  openPanel('detail');
   const body = $('detailBody');
   body.innerHTML = '';
   const card = el('div', 'dcard');
@@ -563,17 +569,87 @@ async function openDiag() {
   }
   $('diagModal').hidden = false;
 }
-function switchScope(scope) {
-  state.scope = scope;
-  document.querySelectorAll('.seg').forEach(function (s) { s.classList.toggle('active', s.dataset.scope === scope); });
-  $('resultsView').hidden = scope !== 'library';
-  $('aiView').hidden = scope !== 'web';
-  $('agentView').hidden = scope !== 'agent';
-  $('verseView').hidden = scope !== 'verse';
-  if (scope === 'web') $('searchInput').placeholder = '조사할 주제·질문을 입력하세요 (예: 요한복음 15장 포도나무 비유 최신 연구)';
-  else if (scope === 'agent') $('searchInput').placeholder = '연구할 본문·주제를 입력하세요 (예: 요한복음 15:1–8 포도나무 비유)';
-  else if (scope === 'verse') $('searchInput').placeholder = '성경 구절을 입력하세요 (예: 요 15:1, 창 1:1-3)';
-  else $('searchInput').placeholder = '본문·주제·키워드를 입력하세요 (예: 포도나무 비유, 칭의와 성화)';
+/* ---------- 멀티패널 워크스페이스 ---------- */
+const PANEL_KEYS = ['library', 'verse', 'web', 'agent', 'detail'];
+const PANEL_INPUTS = { library: 'libInput', verse: 'verseInput', web: 'webInput', agent: 'agentInput' };
+const PANELS_LS_KEY = 'cbr.panels.v1';
+state.panels = loadPanels();
+
+function loadPanels() {
+  try {
+    const raw = localStorage.getItem(PANELS_LS_KEY);
+    if (raw) { const p = JSON.parse(raw); if (p && typeof p === 'object') return p; }
+  } catch (e) { /* 무시 */ }
+  return { library: true, verse: true, web: false, agent: false, detail: true };
+}
+function savePanels() {
+  try { localStorage.setItem(PANELS_LS_KEY, JSON.stringify(state.panels)); } catch (e) { /* 무시 */ }
+}
+function applyPanels() {
+  const visible = [];
+  PANEL_KEYS.forEach(function (k) {
+    const on = !!state.panels[k];
+    const sec = $('panel-' + k);
+    if (sec) { sec.hidden = !on; if (on) visible.push(sec); }
+  });
+  document.querySelectorAll('.ptog').forEach(function (b) {
+    const on = !!state.panels[b.dataset.panel];
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  // 마지막 패널은 남은 공간을 채우도록 고정폭 해제
+  if (visible.length) visible[visible.length - 1].style.flex = '';
+  const empty = $('wsEmpty');
+  if (empty) empty.hidden = visible.length > 0;
+  rebuildSplitters(visible);
+  savePanels();
+}
+function rebuildSplitters(visible) {
+  document.querySelectorAll('.wsplit').forEach(function (s) { s.remove(); });
+  for (let i = 0; i < visible.length - 1; i++) {
+    const sp = el('div', 'wsplit');
+    sp.title = '끌어서 패널 너비 조절';
+    sp.addEventListener('pointerdown', makeSplitDrag(visible[i], sp));
+    visible[i].after(sp);
+  }
+}
+function makeSplitDrag(panel, sp) {
+  return function (e) {
+    e.preventDefault();
+    sp.setPointerCapture && sp.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startW = panel.getBoundingClientRect().width;
+    document.body.classList.add('col-resizing');
+    function move(ev) {
+      const w = Math.max(280, Math.round(startW + (ev.clientX - startX)));
+      panel.style.flex = '0 0 ' + w + 'px';
+    }
+    function up() {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('col-resizing');
+    }
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+}
+function openPanel(key, focus) {
+  if (!state.panels[key]) { state.panels[key] = true; applyPanels(); }
+  if (focus && PANEL_INPUTS[key]) { const inp = $(PANEL_INPUTS[key]); if (inp) { inp.focus(); inp.select(); } }
+}
+function closePanel(key) {
+  state.panels[key] = false;
+  applyPanels();
+}
+function togglePanel(key) {
+  if (state.panels[key]) closePanel(key); else openPanel(key, true);
+}
+
+/* 통합 검색: 서재를 즉시 검색하고, 모든 패널 입력창에 같은 질의를 채운다 */
+function runCommand(q) {
+  Object.keys(PANEL_INPUTS).forEach(function (k) { const inp = $(PANEL_INPUTS[k]); if (inp) inp.value = q; });
+  openPanel('library');
+  runLibrarySearch(q);
 }
 
 /* ---------- 설정 ---------- */
@@ -655,16 +731,67 @@ async function init() {
   $('btnDiag').addEventListener('click', openDiag);
   $('btnCloseDiag').addEventListener('click', function () { $('diagModal').hidden = true; });
   document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { switchTab(t.dataset.tab); }); });
-  document.querySelectorAll('.seg').forEach(function (s) { s.addEventListener('click', function () { switchScope(s.dataset.scope); }); });
 
-  $('searchForm').addEventListener('submit', function (e) {
+  // 패널 토글(상단 도구 버튼) · 패널 닫기(×)
+  document.querySelectorAll('.ptog').forEach(function (b) { b.addEventListener('click', function () { togglePanel(b.dataset.panel); }); });
+  document.querySelectorAll('.pclose').forEach(function (b) { b.addEventListener('click', function () { closePanel(b.dataset.panel); }); });
+
+  // 모든 패널이 닫혔을 때 안내
+  const wsEmpty = el('div', 'ws-empty', '모든 패널이 닫혀 있습니다. 상단 도구 버튼(서재·구절·웹 조사·연구·상세)으로 패널을 여세요.');
+  wsEmpty.id = 'wsEmpty';
+  wsEmpty.hidden = true;
+  $('workspace').appendChild(wsEmpty);
+  applyPanels();
+
+  // 통합 검색(명령 상자)
+  $('cmdForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    const q = $('searchInput').value.trim();
-    if (!q) return;
-    if (state.scope === 'library') runLibrarySearch(q);
-    else if (state.scope === 'web') runWebResearch(q);
-    else if (state.scope === 'agent') runAgent(q);
-    else runVerseTool(q);
+    const q = $('cmdInput').value.trim();
+    if (q) runCommand(q);
+  });
+
+  // 패널별 검색 폼
+  $('libForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    const q = $('libInput').value.trim();
+    if (q) runLibrarySearch(q);
+  });
+  $('verseForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    const q = $('verseInput').value.trim();
+    if (q) runVerseTool(q);
+  });
+  $('webForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    const q = $('webInput').value.trim();
+    if (q) runWebResearch(q);
+  });
+  $('agentForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    const q = $('agentInput').value.trim();
+    if (q) runAgent(q);
+  });
+
+  // 예시 질의 칩: 해당 패널 입력에 채우고 바로 실행
+  $('workspace').addEventListener('click', function (e) {
+    const ex = e.target.closest('.ex');
+    if (!ex) return;
+    const sec = ex.closest('.panel');
+    if (!sec) return;
+    const key = sec.dataset.panel;
+    const runners = { library: runLibrarySearch, verse: runVerseTool, web: runWebResearch, agent: runAgent };
+    const inp = PANEL_INPUTS[key] ? $(PANEL_INPUTS[key]) : null;
+    if (inp) inp.value = ex.dataset.ex;
+    if (runners[key]) runners[key](ex.dataset.ex);
+  });
+
+  // 단축키: Ctrl+K 통합 검색, Ctrl+1~5 패널 토글
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'k') { e.preventDefault(); const c = $('cmdInput'); c.focus(); c.select(); return; }
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= PANEL_KEYS.length) { e.preventDefault(); togglePanel(PANEL_KEYS[n - 1]); }
   });
 
   $('chkIncludeLib').addEventListener('change', function () { window.api.setSettings({ includeLibrary: $('chkIncludeLib').checked }); });
