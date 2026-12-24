@@ -61,35 +61,16 @@ function buildPrompt(userQuery, options) {
 
 // onData(text), onDone(code), onError(message)
 function research(userQuery, options, callbacks) {
-  const store = require('./store');
-  const settings = store.getSettings();
-  const cmd = settings.aiCliCommand || 'claude';
-  const prompt = buildPrompt(userQuery, options);
-  const args = (settings.aiCliArgs || ['-p', '{prompt}']).map(function (a) {
-    return a.replace('{prompt}', prompt);
+  let canceled=false,kill;
+  runCli(buildPrompt(userQuery,options), {
+    onSpawn:fn=>{kill=fn;},
+    onData:s=>{if(!canceled)callbacks.onData(s);}
+  }).then(r=>{
+    if(canceled)return;
+    if(r.ok)callbacks.onDone(0);
+    else callbacks.onError(r.error||'AI 실행 오류');
   });
-
-  let child;
-  try {
-    child = spawn(cmd, args, { shell: true });
-  } catch (e) {
-    callbacks.onError('AI CLI 실행 실패: ' + String(e && e.message || e));
-    return function () {};
-  }
-
-  child.stdout.on('data', function (d) { callbacks.onData(d.toString()); });
-  child.stderr.on('data', function (d) { callbacks.onData(d.toString()); });
-  child.on('error', function (e) {
-    const msg = (e && e.code === 'ENOENT')
-      ? 'AI CLI "' + cmd + '" 를 찾을 수 없습니다. 설정에서 명령을 확인하세요(예: claude).'
-      : 'AI CLI 오류: ' + String(e && e.message || e);
-    callbacks.onError(msg);
-  });
-  child.on('close', function (code) { callbacks.onDone(code); });
-
-  return function cancel() {
-    try { child.kill(); } catch (e) { /* 무시 */ }
-  };
+  return ()=>{canceled=true;if(kill)kill();};
 }
 
 // 구절 도구: 원어·역본·핵심 단어·주해
@@ -160,17 +141,18 @@ function runCli(prompt, opts) {
   const settings = store.getSettings();
   const cmd = settings.aiCliCommand || 'claude';
   const args = (settings.aiCliArgs || ['-p', '{prompt}']).map(function (a) {
-    return a.replace('{prompt}', prompt);
+    return a.replace('{prompt}', () => prompt);
   });
   return new Promise(function (resolve) {
     let child, out = '', err = '';
     try {
-      child = spawn(cmd, args, { shell: true });
+      child = spawn(cmd, args, { shell: false, windowsHide:true, stdio:['ignore','pipe','pipe'] });
     } catch (e) {
       resolve({ ok: false, text: '', error: 'AI CLI 실행 실패: ' + String(e && e.message || e) });
       return;
     }
     if (opts.onSpawn) opts.onSpawn(function () { try { child.kill(); } catch (e) { /* 무시 */ } });
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', function (d) { const s = d.toString(); out += s; if (opts.onData) opts.onData(s); });
     child.stderr.on('data', function (d) { err += d.toString(); });
     child.on('error', function (e) {
@@ -180,8 +162,8 @@ function runCli(prompt, opts) {
       resolve({ ok: false, text: out, error: msg });
     });
     child.on('close', function (code) {
-      const text = out || err;
-      resolve({ ok: (code === 0 || !!out.trim()), text: text, error: code === 0 ? null : ('종료 코드 ' + code) });
+      const ok=code===0 && !!out.trim();
+      resolve({ok,text:ok?out:'',error:ok?null:(err.trim()||'AI 실행 중지 또는 응답 없음')});
     });
   });
 }

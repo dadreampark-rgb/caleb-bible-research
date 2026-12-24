@@ -6,6 +6,13 @@ const { pathToFileURL } = require('url');
 const log = require('electron-log');
 const { autoUpdater } = require('electron-updater');
 
+// An unpacked preview must never update or overwrite the installed edition.
+const portable = Boolean(require('../../package.json').portableStudy);
+if (portable && !app.commandLine.hasSwitch('user-data-dir')) {
+  const profile = path.join(app.getPath('appData'), 'CalebBibleResearch-Workspace');
+  fs.mkdirSync(profile, {recursive:true});
+  app.setPath('userData',profile);
+}
 const store = require('./store');
 const library = require('./library');
 const ai = require('./ai');
@@ -40,18 +47,19 @@ function createWindow() {
       sandbox: false
     }
   });
+  mainWindow.webContents.on('will-navigate', event => event.preventDefault());
   mainWindow.removeMenu();
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   // 외부 링크는 기본 브라우저로
   mainWindow.webContents.setWindowOpenHandler(function (details) {
     if (/^https?:/.test(details.url)) { shell.openExternal(details.url); return { action: 'deny' }; }
-    return { action: 'allow' };
+    return { action: 'deny' };
   });
 }
 
 // ---------- 자동 업데이트 ----------
 function setupAutoUpdate() {
-  if (!app.isPackaged) {
+  if (portable || !app.isPackaged) {
     log.info('dev 모드 — 자동 업데이트 건너뜀');
     return;
   }
@@ -73,9 +81,6 @@ function setupAutoUpdate() {
 }
 
 // ---------- 노트 ----------
-function slugify(s) {
-  return String(s || 'note').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || 'note';
-}
 function listNotes() {
   const dir = store.notesDir();
   let files = [];
@@ -96,13 +101,14 @@ function listNotes() {
 function saveNote(title, content) {
   const dir = store.notesDir();
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const file = stamp + '_' + slugify(title) + '.md';
+  const file = stamp + '_' + require('crypto').randomUUID() + '.md';
   const body = '# ' + (title || '제목 없음') + '\n\n' + (content || '');
   fs.writeFileSync(path.join(dir, file), body, 'utf8');
   return listNotes();
 }
 function readNote(file) {
-  if (!/^[\w.\-가-힣 ]+\.md$/i.test(file)) return '';
+  if (typeof file !== 'string' || file !== path.basename(file) || !/\.md$/i.test(file)) return '';
+  if (!fs.readdirSync(store.notesDir()).includes(file)) return '';
   try { return fs.readFileSync(path.join(store.notesDir(), file), 'utf8'); } catch (e) { return ''; }
 }
 function listNotesFull() {
@@ -166,6 +172,13 @@ function registerIpc() {
     catch (e) { return { ok: false, message: String(e && e.message || e) }; }
   });
 
+  ipcMain.handle('library:page', (_e,id,page) => {
+    const book=library.getBooks().find(b=>b.id===id);
+    if(!book || !Number.isInteger(page) || page<1 || page>book.numPages)return null;
+    const row=store.loadPages(id).find(p=>p.page===page);
+    return row ? {title:book.title,page,total:book.numPages,text:row.text} : null;
+  });
+
   ipcMain.handle('pdf:open', function (_e, payload) {
     const books = library.getBooks();
     const book = books.find(function (b) { return b.id === payload.bookId; });
@@ -200,6 +213,9 @@ function registerIpc() {
   ipcMain.handle('agent:run', async function (event, topic, options) {
     if (agentCancel) { try { agentCancel(); } catch (e) { /* 무시 */ } agentCancel = null; }
     const sender = event.sender;
+    let stopped = false, kill;
+    const cancel = () => {stopped=true;if(kill)kill();};
+    agentCancel=cancel;
     const deps = {
       runCli: ai.runCli,
       search: function (q) { return library.search(q, 20); }
@@ -207,15 +223,16 @@ function registerIpc() {
     const hooks = {
       step: function (id, status, detail) { if (!sender.isDestroyed()) sender.send('agent:step', { id: id, status: status, detail: detail }); },
       data: function (t) { if (!sender.isDestroyed()) sender.send('agent:data', t); },
-      onSpawn: function (kill) { agentCancel = kill; }
+      onSpawn: function (fn) { kill=fn; },
+      canceled: () => stopped
     };
     try {
       const res = await agent.runResearch(topic, options || {}, deps, hooks);
-      if (!sender.isDestroyed()) sender.send('agent:done', { ok: res.ok, error: res.error, markdown: res.markdown, plan: res.plan, evidence: res.evidence });
+      if (!stopped && !sender.isDestroyed()) sender.send('agent:done', { ok: res.ok, error: res.error, markdown: res.markdown, plan: res.plan, evidence: res.evidence });
     } catch (e) {
-      if (!sender.isDestroyed()) sender.send('agent:error', String(e && e.message || e));
+      if (!stopped && !sender.isDestroyed()) sender.send('agent:error', String(e && e.message || e));
     } finally {
-      agentCancel = null;
+      if(agentCancel===cancel)agentCancel = null;
     }
     return { started: true };
   });
@@ -262,12 +279,13 @@ function registerIpc() {
   ipcMain.handle('notes:read', function (_e, file) { return readNote(file); });
 
   ipcMain.handle('update:check', function () {
+    if (portable) return {ok:false,message:'독립 실행판에서는 자동 업데이트를 사용하지 않습니다.'};
     if (!app.isPackaged) return { ok: false, message: 'dev 모드에서는 업데이트를 확인하지 않습니다.' };
     autoUpdater.checkForUpdates().catch(function (e) { log.warn(e); });
     return { ok: true };
   });
   ipcMain.handle('update:install', function () {
-    if (app.isPackaged) autoUpdater.quitAndInstall();
+    if (!portable && app.isPackaged) autoUpdater.quitAndInstall();
     return { ok: true };
   });
 

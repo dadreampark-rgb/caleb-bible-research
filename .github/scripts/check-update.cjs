@@ -1,0 +1,23 @@
+'use strict';
+
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const assert = require('node:assert/strict');
+const yaml = require('js-yaml');
+const pkg = require('../../package.json');
+const filename = 'CalebBibleResearch-Setup-' + pkg.version + '.exe';
+const manifest = yaml.load(fs.readFileSync('dist/latest.yml', 'utf8'));
+const config = yaml.load(fs.readFileSync('dist/win-unpacked/resources/app-update.yml', 'utf8'));
+const expected = pkg.build.publish[0];
+assert.equal(config.provider, 'github');
+assert.equal(config.owner, expected.owner);
+assert.equal(config.repo, expected.repo);
+assert.equal(manifest.version, pkg.version);
+assert.equal(manifest.path, filename);
+const data = fs.readFileSync('dist/' + filename);
+const checksum = crypto.createHash('sha512').update(data).digest('base64');
+assert.equal(manifest.sha512, checksum);
+const asset = manifest.files.find(f => f.url === filename);
+assert.equal(asset.size, data.length);
+assert.equal(asset.sha512, checksum);
+console.log('Verified', filename, data.length, 'bytes');

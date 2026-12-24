@@ -1,32 +1,69 @@
 name: Build & Release
 
-# v로 시작하는 태그를 push하면 Windows 설치파일을 빌드해 GitHub Releases에 게시한다.
-# (electron-updater가 이 릴리스를 읽어 자동 업데이트)
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install deps
-        run: npm ci
-
-      - name: Build & publish installer
-        run: npm run publish
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify release tag and run tests
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag and package version do not match" }
+          npm ci
+          if ($LASTEXITCODE) { throw "npm ci failed" }
+          node --test test/research.test.js
+      - name: Build Windows installer and updater metadata
+        run: npm run dist -- --win nsis --x64 --publish never
+      - name: Verify and install on the temporary Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $installer = Get-Item "dist/CalebBibleResearch-Setup-$version.exe"
+          $null = Get-Item "$($installer.FullName).blockmap"
+          node .github/scripts/check-update.cjs
+          if ($LASTEXITCODE) { throw "Update metadata invalid" }
+          $p = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -PassThru -WindowStyle Hidden
+          if (-not $p.WaitForExit(150000) -or $p.ExitCode -ne 0) { throw "Installation failed" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs/caleb-bible-research/갈렙바이블연구.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Installed executable missing" }
+          $p = Start-Process -FilePath $exe -ArgumentList '--disable-gpu' -WindowStyle Hidden -PassThru
+          try {
+            Start-Sleep -Seconds 9
+            $p.Refresh()
+            if ($p.HasExited) { throw "Application exited during launch" }
+            $renderers = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | Where-Object { $_.CommandLine -match '--type=renderer' }
+            if (-not $renderers) { throw "Application renderer did not start" }
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id }
+          }
+      - name: Publish tested setup, blockmap and latest.yml
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $file = "dist/CalebBibleResearch-Setup-$version.exe"
+          gh release create $tag $file "$file.blockmap" dist/latest.yml --verify-tag --draft --title "갈렙바이블연구 $tag" --generate-notes
+          if ($LASTEXITCODE) { throw "Release upload failed" }
+          gh release edit $tag --draft=false --latest

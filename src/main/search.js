@@ -4,7 +4,7 @@
 
 function tokenize(q) {
   return String(q || '')
-    .toLowerCase()
+    .normalize('NFC').toLowerCase()
     .split(/\s+/)
     .map(function (t) { return t.trim(); })
     .filter(Boolean);
@@ -63,7 +63,7 @@ function searchChunks(chunks, query, limit) {
 
   for (let c = 0; c < chunks.length; c++) {
     const chunk = chunks[c];
-    const lower = (chunk.text || '').toLowerCase();
+    const lower = (chunk.text || '').normalize('NFC').toLowerCase();
     if (!lower) continue;
     const lowerCompact = compact(lower);
 
@@ -97,7 +97,7 @@ function searchChunks(chunks, query, limit) {
       title: chunk.title,
       page: chunk.page,
       score: score,
-      snippet: makeSnippet(chunk.text, terms),
+      snippet: makeSnippet(chunk.text.normalize('NFC'), terms),
       terms: terms
     });
   }

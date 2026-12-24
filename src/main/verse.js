@@ -41,7 +41,7 @@ const BASE = [
 ];
 // 추가 이형
 const EXTRA = {
-  PSA: ['Psalm', '시'], SNG: ['Song of Songs', '아가서'], MAT: ['마태'], MRK: ['마가'], LUK: ['누가'], JHN: ['요한'],
+  PSA: ['Psalm', '시'], SNG: ['Song of Songs', '아가서'], MAT: ['마태'], MRK: ['마가'], LUK: ['누가'], JHN: ['요한','Jn'],
   '1CO': ['1 Cor', '고린도전'], '2CO': ['2 Cor', '고린도후'], LAM: ['애가'], EXO: ['Ex'], DEU: ['Dt'], PHP: ['Philip']
 };
 
@@ -66,13 +66,13 @@ function norm(s) { return String(s).toLowerCase().replace(/\s+/g, '').replace(/\
 function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 // 긴 이름 먼저 (요일 before 요, 고린도전서 before 고전 등)
 const NAME_ALT = ALL_NAMES.slice().sort(function (a, b) { return b.length - a.length; }).map(esc).join('|');
-// 이름 + 장 + (선택) 절/범위.  영어는 대문자(대소문자 구분)로 오탐 감소, 한글은 자소 경계.
+// 이름 + 장 + 선택 절/범위. 영어는 대소문자를 구분하지 않는다.
 // 두 형태: "15장 1절"(장형, g3/g4) 과 "15:1-8"(콜론형, g5/g6). "15장"(장만)도 인정.
 const REF_RE = new RegExp(
   '(?<![가-힣A-Za-z0-9])(' + NAME_ALT + ')\\s*(\\d{1,3})' +
   '(?:\\s*장(?:\\s*(\\d{1,3})(?:\\s*[-–~]\\s*(\\d{1,3}))?\\s*절?)?' +
   '|\\s*[:]\\s*(\\d{1,3})(?:\\s*[-–~]\\s*(\\d{1,3}))?)?',
-  'g');
+  'gi');
 
 function isSingleKoChar(name) { return /^[가-힣]$/.test(name); }
 

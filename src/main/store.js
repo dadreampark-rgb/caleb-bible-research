@@ -39,7 +39,7 @@ const DEFAULT_SETTINGS = {
   // 웹 조사에서 우선할 소스 종류
   webSources: ['kci', 'atla', 'scholar', 'original', 'web'],
   // 웹 조사 시 내 서재 검색 결과를 함께 전달할지
-  includeLibrary: true
+  includeLibrary: false
 };
 function settingsPath() {
   return path.join(dataDir(), 'settings.json');

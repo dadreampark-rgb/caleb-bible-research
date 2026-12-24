@@ -62,7 +62,7 @@ function gatherLocal(searchFn, queries, cap) {
     try { res = searchFn(q) || []; } catch (e) { res = []; }
     for (let j = 0; j < res.length && out.length < cap; j++) {
       const r = res[j];
-      const key = r.title + '#' + r.page;
+      const key = r.bookId + '#' + r.page;
       if (seen[key]) continue;
       seen[key] = 1;
       out.push({ bookId: r.bookId, title: r.title, page: r.page, snippet: r.snippet });
@@ -126,17 +126,19 @@ async function runResearch(topic, options, deps, hooks) {
   // 1) 계획
   step('plan', 'run', '질문을 하위 질문으로 분해 중…');
   const planRes = await deps.runCli(buildPlanPrompt(topic), { onSpawn: hooks.onSpawn });
+  if (!planRes.ok || hooks.canceled?.()) throw new Error(planRes.error || '연구 중지');
   const plan = parsePlan(planRes.text, topic);
   step('plan', 'done', plan.subquestions.length + '개 하위 질문 · 핵심어 ' + plan.terms.length + '개');
 
   // 2) 엔진 A 근거 수집
   step('gather', 'run', '내 서재에서 근거 수집 중…');
   const queries = [topic].concat(plan.subquestions, plan.terms);
-  const evidence = gatherLocal(deps.search, queries, 10);
+  const evidence = options?.includeLibrary === true ? gatherLocal(deps.search, queries, 10) : [];
+  if (hooks.canceled?.()) throw new Error('연구 중지');
   step('gather', 'done', '내 서재 근거 ' + evidence.length + '개 수집');
 
   // 3) 종합·검증
-  step('synth', 'run', '두 엔진 종합·관점 대조·검증 중…');
+  step('synth', 'run', '연구 내용 종합·관점 대조 중…');
   const synthRes = await deps.runCli(buildSynthPrompt(topic, plan, evidence, options), {
     onData: hooks.data, onSpawn: hooks.onSpawn
   });

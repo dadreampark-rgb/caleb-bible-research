@@ -133,11 +133,11 @@ function verseSearch(chunks, qref, limit) {
   for (const chunk of chunks) {
     if (!chunk.refs || !chunk.refs.length) continue;
     let hit = null;
-    for (const r of chunk.refs) { if (verse.overlap(qref, r)) { hit = r; break; } }
+    for (const r of chunk.refs) { if (verse.overlap(qref, r) && (!hit || hit.vStart==null || r.vStart===qref.vStart && r.vEnd===qref.vEnd)) hit = r; }
     if (!hit) continue;
     out.push({
       bookId: chunk.bookId, title: chunk.title, page: chunk.page,
-      score: 1000, snippet: searchMod.snippetAt(chunk.text, hit.index),
+      priority:hit.vStart==null?0:hit.vStart===qref.vStart && hit.vEnd===qref.vEnd?2:1, score: 1000, snippet: searchMod.snippetAt(chunk.text, hit.index),
       terms: [hit.match], verse: true, matched: hit.display
     });
   }
@@ -149,16 +149,15 @@ function search(query, limit) {
   limit = limit || 60;
   const chunks = buildCache();
   const qref = verse.parseQuery(query);
-  const kw = searchMod.searchChunks(chunks, query, limit);
-  if (!qref) return kw;
+  if (!qref) return searchMod.searchChunks(chunks,query,limit);
 
-  // 구절 검색 결과를 키워드 결과와 병합(구절 히트 우선, 중복 제거)
-  const vs = verseSearch(chunks, qref, limit);
-  const seen = {};
-  const merged = [];
-  vs.forEach(function (r) { const k = r.title + '#' + r.page; if (!seen[k]) { seen[k] = 1; merged.push(r); } });
-  kw.forEach(function (r) { const k = r.title + '#' + r.page; if (!seen[k]) { seen[k] = 1; merged.push(r); } });
-  return merged.slice(0, limit);
+  // 구절의 약어를 낱말로 재검색하면 '요약' 같은 일반 문장이 섞인다.
+  const topic=query.replace(qref.match,'').trim();
+  const matches=verseSearch(chunks,qref,Number.MAX_SAFE_INTEGER);
+  const scores=new Map();
+  if(topic)for(const h of searchMod.searchChunks(chunks,topic,chunks.length))scores.set(h.bookId+'#'+h.page,h.score);
+  const rank=h=>h.priority*1000+Math.min(scores.get(h.bookId+'#'+h.page)||0,999);
+  return matches.sort((a,b)=>rank(b)-rank(a)).slice(0,limit);
 }
 
 // 질의가 구절 참조이면 표시용 문자열, 아니면 null
@@ -183,12 +182,12 @@ function versePageItems() {
 function diag() {
   const chunks = buildCache();
   const books = getBooks();
-  const byBook = {};
+  const byBook = Object.fromEntries(books.map(b=>[b.id,{title:b.title,pages:b.numPages,textLen:0,refs:0}]));
   let totalRefs = 0;
   const chapters = {};
   for (const c of chunks) {
     const b = byBook[c.bookId] || (byBook[c.bookId] = { title: c.title, pages: 0, textLen: 0, refs: 0 });
-    b.pages++;
+
     b.textLen += (c.text ? c.text.length : 0);
     const r = c.refs || [];
     totalRefs += r.length;
@@ -199,7 +198,7 @@ function diag() {
   Object.keys(byBook).forEach(function (id) {
     const b = byBook[id];
     const avg = b.pages ? Math.round(b.textLen / b.pages) : 0;
-    if (b.pages >= 3 && avg < 120) lowText.push({ title: b.title, avg: avg, pages: b.pages });
+    if (b.textLen===0 || (b.pages >= 3 && avg < 120)) lowText.push({ title: b.title, avg: avg, pages: b.pages });
   });
   lowText.sort(function (a, b) { return a.avg - b.avg; });
   return {

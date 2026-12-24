@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   search: function (text) { return ipcRenderer.invoke('search:query', text); },
+  readPage: (id,page) => ipcRenderer.invoke('library:page',id,page),
   openPdf: function (bookId, page) { return ipcRenderer.invoke('pdf:open', { bookId: bookId, page: page }); },
 
   research: function (query, options) { return ipcRenderer.invoke('ai:research', query, options); },
