@@ -90,6 +90,7 @@ function applyTheme(theme) {
 
 /* ---------- 서재 ---------- */
 async function refreshBooks() {
+  state.shelf=await window.api.shelfState();
   state.books = await window.api.listBooks();
   renderBooks();
 }
@@ -121,32 +122,104 @@ async function showBookPage(bookId,page) {
   body.scrollTop=0;
 }
 
+let bookPage=0, lastCatalog, lastRows;
+const category=b=>b.linked?b.category:'개별 등록';
+const normalized=s=>s.normalize('NFC').toLowerCase().replace(/\s/g,'');
+async function shelfAction(action,id){
+  try{
+    const result=await window.api.shelfControl(action,id);
+    if(result.error)return flash(result.error);
+    await refreshBooks();
+  }catch(e){flash('서재 작업 실패 · '+e.message);}
+}
+function bindShelf(){
+  window.api.onShelfChange(change=>{
+    state.shelf=change.state;
+    if(change.reload){refreshBooks();return;}
+    if(change.book){
+      const b=state.books.find(x=>x.linked&&x.id===change.book.id);
+      if(b)Object.assign(b,change.book);
+    }
+    renderBooks();
+  });
+  $('linkShelf').onclick=()=>shelfAction('set');
+  $('linkPause').onclick=()=>shelfAction('pause');
+  $('linkOff').onclick=()=>{
+    if(confirm('이 폴더를 서재에서 연결 해제할까요? 원본 PDF와 기존 색인은 유지됩니다.'))shelfAction('off');
+  };
+  $('linkRefresh').onclick=()=>shelfAction('refresh');
+  $('bookFilter').oninput=$('bookCategory').onchange=()=>{bookPage=0; renderBooks();};
+  $('bookPrev').onclick=()=>{bookPage--;renderBooks();};
+  $('bookNext').onclick=()=>{bookPage++;renderBooks();};
+}
 function renderBooks() {
-  const list = $('bookList');
-  list.innerHTML = '';
-  $('bookEmpty').hidden = state.books.length > 0;
-  const totalPages = state.books.reduce(function (a, b) { return a + (b.numPages || 0); }, 0);
-  const st = $('stLib');
-  if (st) st.textContent = '서재 ' + state.books.length + '권 · ' + totalPages.toLocaleString('ko-KR') + '쪽 색인';
-  state.books.forEach(function (b) {
-    const row = el('div', 'book');
-    const info = el('div', 'bi');
-    info.appendChild(el('div', 'bt', b.title));
-    info.appendChild(el('div', 'bm', b.numPages + '쪽'));
-    const x = el('button', 'bx', '×');
-    x.title = '서재에서 제거';
-    x.addEventListener('click', async function () {
-      if (confirm('"' + b.title + '" 을(를) 서재에서 제거할까요? (원본 PDF 파일은 삭제되지 않습니다)')) {
-        state.books = await window.api.removeBook(b.id);
-        renderBooks();
+  const list=$('bookList'),select=$('bookCategory'),s=state.shelf||{};
+  const n=x=>x.toLocaleString('ko-KR');
+  const linked=state.books.filter(b=>b.linked);
+  const count=status=>linked.filter(b=>b.status===status).length;
+  const ready=count('ready'),empty=count('empty'),failed=count('error');
+  const total=n(state.books.length);
+  $('toggleShelf').textContent='☰ 서재 '+total;
+  $('stLib').textContent='서재 '+total+'권 · 본문 검색 '+n(state.books.length-linked.length+ready)+'권';
+  $('shelfBox').hidden=!s.root;
+  $('linkShelf').textContent=s.root?'연결 폴더 변경':'PDF 폴더 연결';
+  $('shelfRoot').textContent=s.root||'';
+  $('shelfRoot').title=s.root||'';
+  $('linkPause').textContent=s.paused?'색인 계속':'일시 정지';
+  $('linkPause').disabled=!!s.scanning;
+  $('shelfStats').textContent=s.scanning?'도서 목록 확인 중…':[
+    '검색 '+n(ready)+'권 · 대기 '+n(count('pending'))+'권',
+    empty||failed?'텍스트 없음 '+n(empty)+'권 · 오류 '+n(failed)+'권':'',
+    s.msg|| (s.active?(s.paused?'현재 책 완료 후 정지':'색인 중'):(s.paused?'색인 일시 정지':'300MB 초과 도서는 수동 색인'))
+  ].filter(Boolean).join('\n');
+  $('shelfStats').title=s.active||s.msg||'';
+  if(lastCatalog!==state.books){
+    const key=select.value;
+    const groups=new Map();
+    for(const b of state.books)groups.set(category(b),(groups.get(category(b))||0)+1);
+    select.replaceChildren(new Option('전체 분류 ('+total+')',''));
+    for(const [name,num] of groups)select.add(new Option(name+' ('+n(num)+')',name));
+    if(groups.has(key))select.value=key;
+    lastCatalog=state.books;
+    lastRows=null;
+  }
+  const filter=normalized($('bookFilter').value);
+  const books=state.books.filter(b=>(!select.value||category(b)===select.value)&&(!filter||normalized(b.path||b.title).includes(filter)));
+  const size=40;
+  bookPage=Math.max(0,Math.min(bookPage,Math.ceil(books.length/size)-1));
+  const start=bookPage*size, shown=books.slice(start,start+size);
+  $('bookPrev').disabled=!bookPage;
+  $('bookNext').disabled=start+size>=books.length;
+  $('bookRange').textContent=books.length?n(start+1)+'–'+n(start+shown.length)+' / '+n(books.length)+'권':'0권';
+  $('bookEmpty').hidden=!!shown.length;
+  $('bookEmpty').textContent=s.scanning?'도서 목록을 불러오는 중입니다.':state.books.length?'조건에 맞는 책이 없습니다.':s.root?'PDF 폴더의 경로와 파일을 확인하세요.':'PDF 폴더 연결로 원본 도서를 불러오세요.';
+  const key=shown.map(b=>b.id+b.status).join();
+  if(lastRows===key)return;
+  lastRows=key;
+  list.replaceChildren();
+  list.scrollTop=0;
+  for(const b of shown){
+    const row=el('div','book'),info=el('div','bi');
+    const readable=!b.linked||b.status==='ready';
+    const label=readable?b.numPages+'쪽 · 본문 읽기':b.status==='error'?'색인 실패':b.status==='empty'?'텍스트 없음 · OCR 필요':b.size>300*1024**2?'대용량 · 수동 색인':'색인 대기';
+    info.append(el('div','bt',b.title),el('div','bm',label));
+    info.tabIndex=0;info.role='button';info.title=b.error||b.path||b.title;
+    const open=()=>openHit({bookId:b.id,page:1});
+    info.onclick=readable?()=>showBookPage(b.id,1):open;
+    info.onkeydown=e=>{if(e.key==='Enter')info.click();};
+    const actions=el('div','book-buttons');
+    function button(label,title,fn){
+      const btn=el('button','',label);btn.title=title;btn.onclick=fn;actions.append(btn);
+    }
+    button('PDF','원본 열기',open);
+    if(b.linked&&['pending','error'].includes(b.status))button('색인','이 책 먼저 색인',()=>shelfAction('index',b.id));
+    if(!b.linked)button('×','서재에서 제거',async()=>{
+      if(confirm('"'+b.title+'" 도서를 서재에서 제거할까요? 원본은 유지됩니다.')){
+        await window.api.removeBook(b.id);await refreshBooks();
       }
     });
-    info.tabIndex=0;info.role='button';info.title='추출 본문 읽기';info.onclick=()=>showBookPage(b.id,1);
-    info.onkeydown=e=>{if(e.key==='Enter')info.click();};
-    row.appendChild(info);
-    row.appendChild(x);
-    list.appendChild(row);
-  });
+    row.append(info,actions);list.append(row);
+  }
 }
 
 function showProgress(on) { $('indexProgress').hidden = !on; }
@@ -185,8 +258,9 @@ async function doAdd(which) {
 }
 
 async function doReindex() {
-  if (!state.books.length) { flash('먼저 책을 추가하세요.'); return; }
-  if (!confirm('서재 전체(' + state.books.length + '권)를 다시 색인할까요? 책 수에 따라 시간이 걸립니다.')) return;
+  const total=state.books.filter(b=>!b.linked).length;
+  if(!total)return flash('연결된 폴더는 새로고침을 사용하세요.');
+  if(!confirm('개별 등록 도서 '+total+'권을 다시 색인할까요?'))return;
   showProgress(true);
   $('indexBar').style.width = '0%';
   $('indexText').textContent = '다시 색인 준비…';
@@ -202,7 +276,7 @@ async function runLibrarySearch(q) {
   state.lastLibraryQuery = q;
   $('searchPlaceholder').hidden = true;
   const head = $('resultsHead'); const list = $('resultsList');
-  head.textContent = '검색 중…'; list.innerHTML = '';
+  head.textContent = '서재 본문 검색 중…  ·  제목 검색은 왼쪽 서재에서 할 수 있습니다.'; list.innerHTML = '';
   const r = await window.api.search(q);
   if (!r.ok) { head.textContent = '검색 오류: ' + r.message; return; }
   if(state.lastLibraryQuery!==q)return;
@@ -210,7 +284,7 @@ async function runLibrarySearch(q) {
   state.results = r.results;
   const vr = r.verseRef ? ('구절 ' + r.verseRef + ' · ') : '';
 
-  head.textContent = vr + '"' + q + '" — ' + r.results.length + '개 결과' + (state.books.length ? '' : ' (등록된 책 없음)');
+  head.textContent = vr + '"' + q + '" — ' + r.results.length + '개 결과' + (state.books.length ? ' · 검색 가능 '+state.books.filter(b=>!b.linked||b.status==='ready').length+'권 기준' : ' (등록된 책 없음)');
   renderHits();
 }
 function renderHits() {
@@ -622,10 +696,10 @@ async function openDiag() {
   const body = $('diagBody');
   body.innerHTML = '';
   const stats = el('div', 'diag-stats');
-  [['등록된 책', d.books + '권'], ['색인된 쪽(텍스트)', d.pages + '쪽'], ['탐지된 구절 참조', d.verseRefs + '개'], ['고유 성경 장', d.uniqueChapters + '개'], ['연구 노트', d.notes + '개']]
+  [['연결 도서',d.connected+'권'],['연결 도서 중 본문 검색 가능',d.searchable+'권'],['연결 도서 중 텍스트 없음',d.scans+'권'],['개별 등록 도서', d.books + '권'], ['개별 색인 쪽(텍스트)', d.pages + '쪽'], ['개별 도서 구절 참조', d.verseRefs + '개'], ['개별 도서 고유 성경 장', d.uniqueChapters + '개'], ['연구 노트', d.notes + '개']]
     .forEach(function (r) { const row = el('div', 'diag-row'); row.appendChild(el('span', 'diag-k', r[0])); row.appendChild(el('span', 'diag-v', r[1])); stats.appendChild(row); });
   body.appendChild(stats);
-  body.appendChild(el('div', 'diag-sub', '추출 품질 점검 — 평균 텍스트가 적은 책(OCR 재확인 권장)'));
+  body.appendChild(el('div', 'diag-sub', '개별 등록 도서 추출 품질 점검 (OCR 재확인 권장)'));
   if (!d.lowText || !d.lowText.length) {
     body.appendChild(el('div', 'empty-hint', '품질이 의심되는 책이 없습니다.'));
   } else {
@@ -790,6 +864,7 @@ function flash(msg) {
 
 /* ---------- 초기화 ---------- */
 async function init() {
+  bindShelf();
   // 정보/설정
   try {
     const info = await window.api.appInfo();
@@ -824,6 +899,11 @@ async function init() {
   wsEmpty.hidden = true;
   $('workspace').appendChild(wsEmpty);
   await studies.init();
+  if(state.shelf?.root&&innerWidth>=1250&&!localStorage.getItem('linked.intro')){
+    if(document.querySelector('.sidebar').hidden)$('toggleShelf').click();
+    switchTab('library');
+    localStorage.setItem('linked.intro','1');
+  }
 
   // 통합 검색(명령 상자)
   $('cmdForm').addEventListener('submit', function (e) {

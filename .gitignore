@@ -10,3 +10,8 @@ Thumbs.db
 *.pdf
 *.epub
 data/
+
+# 로컬 연결 경로 및 개인 검색 자료
+library-link.json
+linked-index/
+연결서재/

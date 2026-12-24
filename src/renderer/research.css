@@ -127,3 +127,19 @@
  .lab .agent-steps{gap:3px}
  .lab .phead .picon{display:none}
 }
+
+.linked-controls{padding:0 10px 6px;display:grid;gap:5px;font-size:12px}
+.linked-controls input,.linked-controls select{box-sizing:border-box;min-width:0;width:100%;padding:6px;border:1px solid var(--line,#c9d4e3);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
+#shelfRoot{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shelfBox,.linked-controls{min-width:0;grid-template-columns:minmax(0,1fr)}
+#shelfStats{white-space:pre-line;color:var(--ink-3);font-size:11px;line-height:1.55;margin:3px 0;overflow-wrap:anywhere}
+.book-nav,.shelf-action,.book-buttons{display:flex;align-items:center;gap:4px}
+.book-buttons{flex-direction:column}
+.book-nav span{flex:1}
+.shelf-action button,.book-nav button,.book-buttons button{background:var(--surface-2);color:var(--ink);border:1px solid var(--line);padding:4px;border-radius:5px;font:inherit;font-size:11px;cursor:pointer}
+.shelf-action button{flex:1;white-space:nowrap}
+.book-nav button{font-size:17px;line-height:1;padding:2px 9px}
+.shelf-action button:hover,.book-nav button:hover,.book-buttons button:hover{color:var(--blue);border-color:var(--blue)}
+.linked-controls button:disabled{opacity:.45}
+#pane-library{overflow-y:auto}
+#pane-library .booklist{min-height:96px}

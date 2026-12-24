@@ -89,11 +89,22 @@
           <div class="pane-actions">
             <button class="btn" id="btnAddFolder">폴더 추가</button>
             <button class="btn ghost" id="btnAddFiles">PDF 추가</button>
-            <button class="btn ghost" id="btnReindex" title="추출 로직이 개선되었을 때 기존 책을 다시 색인합니다">다시 색인</button>
+            <button class="btn ghost" id="btnReindex" title="개별 등록 도서만 다시 색인합니다">다시 색인</button>
           </div>
           <div class="progress-wrap" id="indexProgress" hidden>
             <div class="progress-bar"><span id="indexBar"></span></div>
             <div class="progress-text" id="indexText">준비 중…</div>
+          </div>
+          <div class="linked-controls">
+            <button class="btn" id="linkShelf">PDF 폴더 연결</button>
+            <div id="shelfBox" hidden>
+              <strong id="shelfRoot"></strong>
+              <div id="shelfStats" role="status"></div>
+              <div class="shelf-action"><button id="linkPause">일시 정지</button><button id="linkRefresh">새로고침</button><button id="linkOff">연결 해제</button></div>
+            </div>
+            <input type="search" id="bookFilter" placeholder="책 제목·폴더 검색" aria-label="책 제목·폴더 검색">
+            <select id="bookCategory" aria-label="도서 분류"></select>
+            <div class="book-nav"><span id="bookRange"></span><button id="bookPrev" title="이전 목록">‹</button><button id="bookNext" title="다음 목록">›</button></div>
           </div>
           <div class="booklist" id="bookList"></div>
           <div class="empty-hint" id="bookEmpty">

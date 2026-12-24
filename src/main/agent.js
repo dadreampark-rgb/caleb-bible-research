@@ -133,7 +133,9 @@ async function runResearch(topic, options, deps, hooks) {
   // 2) 엔진 A 근거 수집
   step('gather', 'run', '내 서재에서 근거 수집 중…');
   const queries = [topic].concat(plan.subquestions, plan.terms);
-  const evidence = options?.includeLibrary === true ? gatherLocal(deps.search, queries, 10) : [];
+  const share=options?.includeLibrary===true;
+  const initial=share && deps.searchTopic ? await deps.searchTopic(topic) : null;
+  const evidence = share ? gatherLocal(q=>q===topic && initial ? initial : deps.search(q),queries,10) : [];
   if (hooks.canceled?.()) throw new Error('연구 중지');
   step('gather', 'done', '내 서재 근거 ' + evidence.length + '개 수집');
 

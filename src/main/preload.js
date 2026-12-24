@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld('api', {
   getSettings: function () { return ipcRenderer.invoke('settings:get'); },
   setSettings: function (patch) { return ipcRenderer.invoke('settings:set', patch); },
 
+  shelfState:()=>ipcRenderer.invoke('shelf:state'),
+  shelfControl:(action,id)=>ipcRenderer.invoke('shelf:control',action,id),
+  onShelfChange:cb=>ipcRenderer.on('shelf:change',(_event,p)=>cb(p)),
   listBooks: function () { return ipcRenderer.invoke('library:list'); },
   addFolder: function () { return ipcRenderer.invoke('library:addFolder'); },
   addFiles: function () { return ipcRenderer.invoke('library:addFiles'); },

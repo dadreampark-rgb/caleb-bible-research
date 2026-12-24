@@ -71,7 +71,7 @@ function reconstruct(items) {
 async function extractPages(filePath, onProgress) {
   const pdfjs = getPdfjs();
   const raw = fs.readFileSync(filePath);
-  const data = new Uint8Array(raw);
+  const data = new Uint8Array(raw.buffer,raw.byteOffset,raw.byteLength);
   const task = pdfjs.getDocument({
     data,
     useSystemFonts: true,

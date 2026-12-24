@@ -15,6 +15,7 @@ if (portable && !app.commandLine.hasSwitch('user-data-dir')) {
 }
 const store = require('./store');
 const library = require('./library');
+const shelf = require('./shelf-controller');
 const ai = require('./ai');
 const agent = require('./agent');
 const verse = require('./verse');
@@ -139,14 +140,25 @@ function registerIpc() {
   ipcMain.handle('settings:get', function () { return store.getSettings(); });
   ipcMain.handle('settings:set', function (_e, patch) { return store.setSettings(patch); });
 
-  ipcMain.handle('library:list', function () { return library.getBooks(); });
+  ipcMain.handle('library:list', () => shelf.all());
+  ipcMain.handle('shelf:state', () => shelf.status());
+  ipcMain.handle('shelf:control', async (_e,action,id) => {
+    if(action==='set'){
+      const result=await dialog.showOpenDialog(mainWindow,{properties:['openDirectory']});
+      if(result.canceled)return shelf.status();
+      return shelf.control('set',result.filePaths[0]);
+    }
+    if(['pause','refresh','off','index'].includes(action))return shelf.control(action,id);
+    return shelf.status();
+  });
 
   ipcMain.handle('library:addFolder', async function (event) {
     const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths.length) return { canceled: true };
     const pdfs = library.listPdfsInFolder(r.filePaths[0]);
     if (!pdfs.length) return { canceled: false, added: 0, total: library.getBooks().length, empty: true };
-    const res = await library.addPdfs(pdfs, function (p) { event.sender.send('library:progress', p); });
+    const unique=pdfs.filter(file=>!shelf.get(library.bookIdFor(file)));
+    const res = await library.addPdfs(unique, function (p) { event.sender.send('library:progress', p); });
     return Object.assign({ canceled: false }, res);
   });
 
@@ -156,7 +168,7 @@ function registerIpc() {
       filters: [{ name: 'PDF', extensions: ['pdf'] }]
     });
     if (r.canceled || !r.filePaths.length) return { canceled: true };
-    const res = await library.addPdfs(r.filePaths, function (p) { event.sender.send('library:progress', p); });
+    const res = await library.addPdfs(r.filePaths.filter(file=>!shelf.get(library.bookIdFor(file))), function (p) { event.sender.send('library:progress', p); });
     return Object.assign({ canceled: false }, res);
   });
 
@@ -165,23 +177,29 @@ function registerIpc() {
     return res;
   });
 
-  ipcMain.handle('library:remove', function (_e, bookId) { return library.removeBook(bookId); });
+  ipcMain.handle('library:remove', function (_e, bookId) { library.removeBook(bookId);return shelf.all(); });
 
-  ipcMain.handle('search:query', function (_e, text) {
-    try { return { ok: true, results: library.search(text, 60), verseRef: library.verseInfo(text) }; }
+  async function findPages(text,limit){
+    const local=library.search(text,limit).filter(h=>!shelf.get(h.bookId));
+    const linked=await shelf.find(text,limit);
+    return local.concat(linked).sort((a,b)=>(b.priority||0)-(a.priority||0)||b.score-a.score).slice(0,limit);
+  }
+  ipcMain.handle('search:query', async function (_e, text) {
+    try { return { ok: true, results: await findPages(text,60), verseRef: library.verseInfo(text) }; }
     catch (e) { return { ok: false, message: String(e && e.message || e) }; }
   });
 
   ipcMain.handle('library:page', (_e,id,page) => {
-    const book=library.getBooks().find(b=>b.id===id);
+    const connected=shelf.get(id);
+    const book=connected||library.getBooks().find(b=>b.id===id);
     if(!book || !Number.isInteger(page) || page<1 || page>book.numPages)return null;
-    const row=store.loadPages(id).find(p=>p.page===page);
+    const row=connected?shelf.readPage(book,page):store.loadPages(id).find(p=>p.page===page);
     return row ? {title:book.title,page,total:book.numPages,text:row.text} : null;
   });
 
   ipcMain.handle('pdf:open', function (_e, payload) {
     const books = library.getBooks();
-    const book = books.find(function (b) { return b.id === payload.bookId; });
+    const book = shelf.get(payload.bookId)||books.find(function (b) { return b.id === payload.bookId; });
     if (!book) return { ok: false, message: '책을 찾을 수 없습니다.' };
     if (!fs.existsSync(book.path)) return { ok: false, message: '원본 파일이 이동/삭제되었습니다: ' + book.path };
     const win = new BrowserWindow({
@@ -218,6 +236,7 @@ function registerIpc() {
     agentCancel=cancel;
     const deps = {
       runCli: ai.runCli,
+      searchTopic: q=>findPages(q,20),
       search: function (q) { return library.search(q, 20); }
     };
     const hooks = {
@@ -270,6 +289,10 @@ function registerIpc() {
   });
   ipcMain.handle('diag:run', function () {
     const d = library.diag();
+    const linked=shelf.all().filter(b=>b.linked);
+    d.connected=linked.length;
+    d.searchable=linked.filter(b=>b.status==='ready').length;
+    d.scans=linked.filter(b=>b.status==='empty').length;
     d.notes = listNotesFull().length;
     return d;
   });
@@ -298,6 +321,9 @@ function registerIpc() {
 
 app.whenReady().then(function () {
   registerIpc();
+  shelf.init(change=>{
+    if(mainWindow && !mainWindow.isDestroyed())mainWindow.webContents.send('shelf:change',{...change,state:shelf.status()});
+  });
   createWindow();
   setupAutoUpdate();
   app.on('activate', function () {

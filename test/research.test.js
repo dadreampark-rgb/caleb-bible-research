@@ -39,3 +39,40 @@ test('계획이 실패하거나 취소되면 후속 호출 차단',async()=>{
     assert.equal(runs,1);
   }
 });
+
+test('외부 서재의 구절·본문·원본 쪽 연결 및 파일 변경 감지', async t=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const shelf=require('../src/main/linked');
+  const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'caleb-'));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const cfg={root:path.join(tmp,'library'),legacy:path.join(tmp,'old'),cache:path.join(tmp,'cache')};
+  const category=path.join(cfg.root,'주석');
+  fs.mkdirSync(category,{recursive:true});
+  fs.mkdirSync(cfg.legacy);
+  const source=path.join(category,'연구.PDF');
+  fs.writeFileSync(source,'fixture');
+  fs.writeFileSync(path.join(category,'제외.txt'),'test');
+  const books=shelf.list(cfg).books;
+  assert.equal(books.length,1);
+  const book=books[0];
+  assert.equal(book.category,'주석');
+  assert.equal(book.status,'pending');
+  const pages=[{page:1,text:''},{page:2,text:'요 15:1 포도 나무 연구'}];
+  fs.writeFileSync(path.join(cfg.legacy,book.id+'.json'),JSON.stringify(pages));
+  const meta=await shelf.index(cfg,book,true);
+  assert.equal(meta.reused,true);
+  const done=shelf.list(cfg).books;
+  assert.equal(done[0].status,'ready');
+  for(const q of ['요 15:1','포도나무']){
+    const [hit]=shelf.find(cfg,done,q);
+    assert.equal(hit.bookId,book.id);
+    assert.equal(hit.page,2);
+    assert.deepEqual(shelf.page(cfg,done[0],hit.page),pages[1]);
+  }
+  assert.equal(fs.readFileSync(source,'utf8'),'fixture');
+  fs.appendFileSync(source,'-new');
+  assert.equal(shelf.list(cfg).books[0].status,'pending');
+  fs.unlinkSync(source);
+  assert.equal(shelf.list(cfg).books.length,0);
+});
